@@ -2,6 +2,7 @@ import { useState } from 'react';
 import Modal from './Modal.jsx';
 import { Field, SubjectSelect, CategorySelect, Check } from './Fields.jsx';
 import { STATUS, uid, formatDate, slotLabel } from '../lib/data.js';
+import { blocksAfterDeadline } from '../lib/blocks.js';
 
 // 할 일 목록에서 쓰는 할 일 추가/수정 창 (시간표 배치 없이)
 export default function TaskForm({ data, update, taskId, today, onClose, toast, onPlace }) {
@@ -28,8 +29,10 @@ export default function TaskForm({ data, update, taskId, today, onClose, toast, 
 
   function save(thenPlace) {
     const title = f.title.trim();
-    if (!title) return setError('이름을 입력해야 한다.');
-    if (!f.deadline) return setError('마감일을 입력해야 한다.');
+    if (!title) return setError('이름을 입력해 주세요.');
+    if (!f.deadline) return setError('마감일을 입력해 주세요.');
+    const late = task ? blocksAfterDeadline(data, task.id, f.deadline) : 0;
+    if (late) return setError(`이 할 일의 블록 ${late}개가 새 마감일 뒤에 있어요. 마감일을 늦추거나 그 블록을 먼저 옮겨 주세요.`);
     const id = task ? task.id : uid();
     update((d) => {
       let t = d.tasks.find((x) => x.id === id);
@@ -47,7 +50,7 @@ export default function TaskForm({ data, update, taskId, today, onClose, toast, 
         done: f.done,
       });
     });
-    toast(task ? '할 일을 수정했다.' : '할 일을 추가했다.');
+    toast(task ? '할 일을 수정했어요.' : '할 일을 추가했어요.');
     if (thenPlace) onPlace(id);
     else onClose();
   }
@@ -57,14 +60,14 @@ export default function TaskForm({ data, update, taskId, today, onClose, toast, 
       d.tasks = d.tasks.filter((x) => x.id !== task.id);
       d.blocks = d.blocks.filter((x) => x.taskId !== task.id);
     });
-    toast('할 일을 삭제했다.');
+    toast('할 일을 삭제했어요.');
     onClose();
   }
 
   if (taskId && !task) {
     return (
       <Modal title="할 일" onClose={onClose}>
-        <p className="muted">이 할 일은 이미 삭제되었다.</p>
+        <p className="muted">이 할 일은 이미 삭제되었어요.</p>
       </Modal>
     );
   }
@@ -116,7 +119,7 @@ export default function TaskForm({ data, update, taskId, today, onClose, toast, 
             <button className="btn danger-text" onClick={() => setAskDelete(true)}>할 일 삭제</button>
           ) : (
             <div className="row-btns">
-              <span className="muted small">시간표의 블록 {blocks.length}개도 함께 삭제된다.</span>
+              <span className="muted small">시간표의 블록 {blocks.length}개도 함께 삭제돼요.</span>
               <button className="btn danger" onClick={remove}>삭제</button>
             </div>
           )}

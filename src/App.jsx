@@ -17,7 +17,17 @@ import {
   uid,
 } from './lib/data.js';
 import { findConflicts } from './lib/layout.js';
-import { registerServiceWorker, checkLocalNotifications } from './lib/push.js';
+import {
+  registerServiceWorker,
+  checkLocalNotifications,
+  enableNotifications,
+  notificationSupported,
+  permission,
+  serverPushActive,
+  isIOS,
+  isStandalone,
+} from './lib/push.js';
+import { deadlineError } from './lib/blocks.js';
 import Timetable from './components/Timetable.jsx';
 import BlockForm from './components/BlockForm.jsx';
 import TaskForm from './components/TaskForm.jsx';
@@ -40,7 +50,7 @@ export default function App() {
     registerServiceWorker();
   }, []);
 
-  if (isCloud && session === undefined) return <div className="loading">불러오는 중이다</div>;
+  if (isCloud && session === undefined) return <div className="loading">불러오는 중이에요</div>;
   if (isCloud && !session) return <Login />;
 
   const userId = session ? session.user.uid : null;
@@ -68,8 +78,8 @@ function Icon({ name }) {
     spark: <path d="M9 2.5l1.6 4.4 4.4 1.6-4.4 1.6L9 14.5l-1.6-4.4L3 8.5l4.4-1.6z" />,
     gear: (
       <>
-        <circle cx="9" cy="9" r="2.4" />
-        <path d="M9 1.8v2M9 14.2v2M1.8 9h2M14.2 9h2M3.9 3.9l1.4 1.4M12.7 12.7l1.4 1.4M3.9 14.1l1.4-1.4M12.7 5.3l1.4-1.4" />
+        <path d="M7.6 1.8h2.8l.4 2a5.3 5.3 0 0 1 1.3.75l1.9-.7 1.4 2.43-1.55 1.3a5.4 5.4 0 0 1 0 1.5l1.55 1.3-1.4 2.43-1.9-.7a5.3 5.3 0 0 1-1.3.75l-.4 2H7.6l-.4-2a5.3 5.3 0 0 1-1.3-.75l-1.9.7-1.4-2.43 1.55-1.3a5.4 5.4 0 0 1 0-1.5L2.6 6.28 4 3.85l1.9.7a5.3 5.3 0 0 1 1.3-.75z" />
+        <circle cx="9" cy="9" r="2.2" />
       </>
     ),
     grid: <path d="M3 3h12v12H3zM3 7.5h12M3 11.5h12M7 3v12" />,
@@ -93,14 +103,25 @@ function Planner({ userId, email }) {
   const [toasts, setToasts] = useState([]);
   const [tour, setTour] = useState(false);
   const [installPrompt, setInstallPrompt] = useState(null);
+  const [slide, setSlide] = useState(null);
+  const [notifyBanner, setNotifyBanner] = useState(
+    () => notificationSupported() && permission() === 'default' && !localStorage.getItem('sp:notifyAsked'),
+  );
   const dataRef = useRef(null);
   dataRef.current = data;
 
-  const toast = useCallback((text, type = 'info') => {
+  // action: { label, onClick } 을 넘기면 알림 안에 버튼(예: 되돌리기)이 생긴다
+  const toast = useCallback((text, type = 'info', action = null) => {
     const id = uid();
-    setToasts((t) => [...t.slice(-2), { id, text, type }]);
-    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), type === 'warn' ? 4200 : 2600);
+    setToasts((t) => [...t.slice(-2), { id, text, type, action }]);
+    const ms = action ? 6500 : type === 'warn' ? 4200 : 2600;
+    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), ms);
   }, []);
+
+  // 이미 알림을 허용한 기기는 로그인할 때마다 조용히 서버 알림에 다시 등록한다
+  useEffect(() => {
+    if (permission() === 'granted' && userId && !serverPushActive()) enableNotifications(userId);
+  }, [userId]);
 
   // 날짜가 바뀌는 것(오전 5시)을 반영
   useEffect(() => {
@@ -140,7 +161,7 @@ function Planner({ userId, email }) {
             <button className="btn" onClick={reload}>다시 시도</button>
           </>
         ) : (
-          '불러오는 중이다'
+          '불러오는 중이에요'
         )}
       </div>
     );
@@ -161,16 +182,52 @@ function Planner({ userId, email }) {
     setModal({ type: 'block', init: { mode: 'new', date, ...defaultRange(date), ...extra } });
   }
 
+  function slideTo(dir) {
+    setSlide({ dir, n: Date.now() });
+  }
+
   function changeWeek(n) {
+    slideTo(n > 0 ? 'next' : 'prev');
     setWeekStart((w) => addDays(w, n * 7));
   }
 
+  function pickDay(i) {
+    if (i === mobileDay) return;
+    slideTo(i > mobileDay ? 'next' : 'prev');
+    setMobileDay(i);
+  }
+
   function goToday() {
-    setWeekStart(thisWeekStart());
-    setMobileDay(weekdayIndex(todayKey()));
+    const ws = thisWeekStart();
+    const wd = weekdayIndex(todayKey());
+    const cur = isMobile ? addDays(weekStart, mobileDay) : weekStart;
+    const target = isMobile ? addDays(ws, wd) : ws;
+    if (target !== cur) slideTo(target > cur ? 'next' : 'prev');
+    setWeekStart(ws);
+    setMobileDay(wd);
+  }
+
+  async function turnOnNotifications() {
+    localStorage.setItem('sp:notifyAsked', '1');
+    setNotifyBanner(false);
+    const r = await enableNotifications(userId);
+    toast(r.message, r.ok ? 'info' : 'warn');
+  }
+
+  function dismissNotifyBanner() {
+    localStorage.setItem('sp:notifyAsked', '1');
+    setNotifyBanner(false);
   }
 
   function changeItem(item, { date, start, end }) {
+    if (item.kind === 'block') {
+      const task = data.tasks.find((t) => t.id === item.taskId);
+      const err = deadlineError(task, date);
+      if (err) {
+        toast(err, 'warn');
+        return;
+      }
+    }
     const others = itemsOnDate(data, date);
     const conflicts = findConflicts(others, start, end, item.kind === 'fixed' ? `f:${item.id}:${date}` : item.uid);
     update((d) => {
@@ -187,10 +244,15 @@ function Planner({ userId, email }) {
       }
     });
     if (conflicts.length) toast(conflictMessage(conflicts), 'warn');
-    else if (item.kind === 'fixed') toast('고정 일정이 모든 주에서 함께 바뀌었다.');
+    else if (item.kind === 'fixed') toast('고정 일정이 모든 주에서 함께 바뀌었어요.');
   }
 
   function dropTask(taskId, date, slot) {
+    const err = deadlineError(data.tasks.find((t) => t.id === taskId), date);
+    if (err) {
+      toast(err, 'warn');
+      return;
+    }
     const start = Math.min(slot, SLOTS - 2);
     const end = start + 2;
     const conflicts = findConflicts(itemsOnDate(data, date), start, end, null);
@@ -205,7 +267,7 @@ function Planner({ userId, email }) {
         notifyBefore: d.settings.notify.defaultBefore ?? null,
       });
     });
-    toast(conflicts.length ? conflictMessage(conflicts) : '할 일을 시간표에 넣었다.', conflicts.length ? 'warn' : 'info');
+    toast(conflicts.length ? conflictMessage(conflicts) : '할 일을 시간표에 넣었어요.', conflicts.length ? 'warn' : 'info');
   }
 
   function placeTask(taskId) {
@@ -236,7 +298,7 @@ function Planner({ userId, email }) {
 
   return (
     <div className={'app' + (isMobile ? ' is-mobile' : '')}>
-      <header className="top">
+      <header className="topbar">
         <div className="brand">
           <span className="brand-mark" />
           <h1>1003 공부 플래너</h1>
@@ -261,6 +323,23 @@ function Planner({ userId, email }) {
         )}
       </header>
 
+      {notifyBanner && !tour && (
+        <div className="banner">
+          {isIOS() && !isStandalone() ? (
+            <>
+              <span>아이폰은 홈 화면에 추가하면 알림을 받을 수 있어요.</span>
+              <button className="btn small" onClick={() => setModal({ type: 'settings' })}>방법 보기</button>
+            </>
+          ) : (
+            <>
+              <span>블록 시작 전, 마감 전날, 아침에 알림을 받으려면 알림을 켜 주세요.</span>
+              <button className="btn small primary" onClick={turnOnNotifications}>알림 켜기</button>
+            </>
+          )}
+          <button className="btn small ghost" onClick={dismissNotifyBanner}>나중에</button>
+        </div>
+      )}
+
       {isMobile && tab === 'table' && (
         <div className="mnav" data-tour="week">
           <div className="mnav-week">
@@ -273,7 +352,7 @@ function Planner({ userId, email }) {
               <button
                 key={d}
                 className={'dbtn' + (i === mobileDay ? ' on' : '') + (d === today ? ' today' : '')}
-                onClick={() => setMobileDay(i)}
+                onClick={() => pickDay(i)}
               >
                 <span>{DAY_NAMES[i]}</span>
                 <small>{Number(d.slice(8))}</small>
@@ -300,6 +379,7 @@ function Planner({ userId, email }) {
             }
             onChangeItem={changeItem}
             onDropTask={dropTask}
+            slideDir={slide ? slide.dir : null}
           />
         )}
         {(!isMobile || tab === 'tasks') && (
@@ -382,12 +462,17 @@ function Planner({ userId, email }) {
 
       {tour && (
         <Tutorial
+          data={data}
+          userId={userId}
+          modalOpen={!!modal}
           isMobile={isMobile}
           onStep={(target) => {
-            if (isMobile && (target === 'timetable' || target === 'week')) setTab('table');
+            if (isMobile && (target === 'timetable' || target === 'week' || target === 'add')) setTab('table');
           }}
           onDone={() => {
             setTour(false);
+            localStorage.setItem('sp:notifyAsked', '1');
+            setNotifyBanner(false);
             if (!data.settings.tutorialDone) {
               update((d) => {
                 d.settings.tutorialDone = true;
@@ -397,9 +482,22 @@ function Planner({ userId, email }) {
         />
       )}
 
-      <div className="toasts" aria-live="polite">
+      <div className={'toasts' + (modal ? ' at-top' : '')} aria-live="polite">
         {toasts.map((t) => (
-          <div key={t.id} className={'toast ' + t.type}>{t.text}</div>
+          <div key={t.id} className={'toast ' + t.type + (t.action ? ' has-action' : '')}>
+            {t.text}
+            {t.action && (
+              <button
+                className="toast-btn"
+                onClick={() => {
+                  t.action.onClick();
+                  setToasts((list) => list.filter((x) => x.id !== t.id));
+                }}
+              >
+                {t.action.label}
+              </button>
+            )}
+          </div>
         ))}
       </div>
     </div>

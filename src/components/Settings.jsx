@@ -39,7 +39,7 @@ export default function Settings({ data, update, userId, email, onClose, toast, 
 
   async function turnOff() {
     await disableNotifications();
-    setMsg('이 기기의 서버 알림 등록을 해제했다. 브라우저 권한은 브라우저 설정에서 끌 수 있다.');
+    setMsg('이 기기의 서버 알림 등록을 해제했어요. 브라우저 권한은 브라우저 설정에서 끌 수 있어요.');
   }
 
   function exportData() {
@@ -59,9 +59,9 @@ export default function Settings({ data, update, userId, email, onClose, toast, 
         update((d) => {
           Object.assign(d, parsed);
         });
-        toast('데이터를 가져왔다.');
+        toast('데이터를 가져왔어요.');
       } catch {
-        toast('파일을 읽지 못했다. 이 사이트에서 내보낸 파일인지 확인해야 한다.', 'warn');
+        toast('파일을 읽지 못했어요. 이 사이트에서 내보낸 파일인지 확인해 주세요.', 'warn');
       }
     };
     reader.readAsText(file);
@@ -79,15 +79,15 @@ export default function Settings({ data, update, userId, email, onClose, toast, 
       <section className="set-sec">
         <h3>알림</h3>
         {!notificationSupported() ? (
-          <p className="muted">이 브라우저는 알림을 지원하지 않는다.</p>
+          <p className="muted">이 브라우저는 알림을 지원하지 않아요.</p>
         ) : ios && !standalone ? (
           <div className="notice block">
-            아이폰은 홈 화면에 추가한 앱에서만 알림을 받을 수 있다.
+            아이폰은 홈 화면에 추가한 앱에서만 알림을 받을 수 있어요.
             <ol>
-              <li>Safari에서 이 사이트를 연다.</li>
-              <li>아래쪽 공유 버튼을 누른다.</li>
-              <li>"홈 화면에 추가"를 누른다.</li>
-              <li>홈 화면에 생긴 아이콘으로 접속해서 여기서 알림을 켠다.</li>
+              <li>Safari에서 이 사이트를 열어요.</li>
+              <li>아래쪽 공유 버튼을 눌러요.</li>
+              <li>"홈 화면에 추가"를 눌러요.</li>
+              <li>홈 화면에 생긴 아이콘으로 접속해서 여기서 알림을 켜요.</li>
             </ol>
           </div>
         ) : (
@@ -96,10 +96,10 @@ export default function Settings({ data, update, userId, email, onClose, toast, 
               현재 상태:{' '}
               {perm === 'granted'
                 ? serverPushActive()
-                  ? '켜짐 (사이트를 닫아도 알림이 온다)'
+                  ? '켜짐 (사이트를 닫아도 알림이 와요)'
                   : '켜짐 (사이트가 열려 있을 때만)'
                 : perm === 'denied'
-                  ? '차단됨 (브라우저 설정에서 허용해야 한다)'
+                  ? '차단됨 (브라우저 설정에서 허용해 주세요)'
                   : '꺼짐'}
             </span>
             <div className="row-btns">
@@ -108,7 +108,7 @@ export default function Settings({ data, update, userId, email, onClose, toast, 
               </button>
               {perm === 'granted' && (
                 <>
-                  <button className="btn" onClick={() => showNotification('알림 테스트', '알림이 정상적으로 온다.', 'test')}>
+                  <button className="btn" onClick={() => showNotification('알림 테스트', '알림이 잘 와요.', 'test')}>
                     테스트 알림
                   </button>
                   {serverPushActive() && <button className="btn" onClick={turnOff}>이 기기 알림 해제</button>}
@@ -145,13 +145,13 @@ export default function Settings({ data, update, userId, email, onClose, toast, 
       <section className="set-sec">
         <h3>앱으로 설치</h3>
         {standalone ? (
-          <p className="muted">이미 앱으로 실행 중이다.</p>
+          <p className="muted">이미 앱으로 실행 중이에요.</p>
         ) : installPrompt ? (
           <button className="btn primary" onClick={install}>이 기기에 앱으로 설치</button>
         ) : ios ? (
-          <p className="muted">Safari의 공유 버튼에서 "홈 화면에 추가"를 누르면 앱처럼 쓸 수 있다.</p>
+          <p className="muted">Safari의 공유 버튼에서 "홈 화면에 추가"를 누르면 앱처럼 쓸 수 있어요.</p>
         ) : (
-          <p className="muted">브라우저 메뉴의 "앱 설치" 또는 "홈 화면에 추가"를 누르면 앱처럼 쓸 수 있다.</p>
+          <p className="muted">브라우저 메뉴의 "앱 설치" 또는 "홈 화면에 추가"를 누르면 앱처럼 쓸 수 있어요.</p>
         )}
       </section>
 
@@ -179,12 +179,12 @@ export default function Settings({ data, update, userId, email, onClose, toast, 
         <h3>계정</h3>
         {isCloud ? (
           <div className="set-row">
-            <span>{email} 계정으로 로그인했다.</span>
+            <span>{email} 계정으로 로그인했어요.</span>
             <button className="btn" onClick={() => signOut(auth)}>로그아웃</button>
           </div>
         ) : (
           <p className="muted">
-            로컬 모드로 실행 중이다. 데이터가 이 브라우저에만 저장된다. Firebase를 연결하면 구글 로그인과 기기 간 동기화가 켜진다.
+            로컬 모드로 실행 중이에요. 데이터가 이 브라우저에만 저장돼요. Firebase를 연결하면 구글 로그인과 기기 간 동기화가 켜져요.
           </p>
         )}
       </section>

@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import Modal from './Modal.jsx';
-import { PALETTE, uid } from '../lib/data.js';
+import { COLOR_FAMILIES, defaultSubjectColor, uid } from '../lib/data.js';
 
 export default function SubjectManager({ data, update, onClose, toast }) {
   const [tab, setTab] = useState('subjects');
@@ -19,24 +19,130 @@ export default function SubjectManager({ data, update, onClose, toast }) {
   );
 }
 
+const GripIcon = () => (
+  <svg width="12" height="16" viewBox="0 0 12 16" aria-hidden="true">
+    <g fill="currentColor">
+      <circle cx="3" cy="3" r="1.4" /><circle cx="9" cy="3" r="1.4" />
+      <circle cx="3" cy="8" r="1.4" /><circle cx="9" cy="8" r="1.4" />
+      <circle cx="3" cy="13" r="1.4" /><circle cx="9" cy="13" r="1.4" />
+    </g>
+  </svg>
+);
+
+// 손잡이를 끌어서 순서를 바꾸는 목록 (마우스, 터치 모두)
+function SortableList({ items, onReorder, renderRow }) {
+  const [order, setOrder] = useState(null);
+  const [dragId, setDragId] = useState(null);
+  const rowRefs = useRef({});
+  const shown = order ? order.map((id) => items.find((x) => x.id === id)).filter(Boolean) : items;
+
+  function start(e, id) {
+    e.preventDefault();
+    let cur = items.map((x) => x.id);
+    setOrder(cur);
+    setDragId(id);
+    const move = (ev) => {
+      const y = ev.clientY;
+      const from = cur.indexOf(id);
+      let to = from;
+      cur.forEach((oid, i) => {
+        const el = rowRefs.current[oid];
+        if (!el || oid === id) return;
+        const r = el.getBoundingClientRect();
+        const mid = r.top + r.height / 2;
+        if (i < from && y < mid) to = Math.min(to, i);
+        if (i > from && y > mid) to = Math.max(to, i);
+      });
+      if (to !== from) {
+        cur = [...cur];
+        cur.splice(from, 1);
+        cur.splice(to, 0, id);
+        setOrder(cur);
+      }
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+      setOrder(null);
+      setDragId(null);
+      onReorder(cur);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+  }
+
+  return (
+    <div className="mgr-list">
+      {shown.map((item) => (
+        <div
+          key={item.id}
+          className={'mgr-row' + (dragId === item.id ? ' dragging' : '')}
+          ref={(el) => (rowRefs.current[item.id] = el)}
+        >
+          <span className="grip" onPointerDown={(e) => start(e, item.id)} title="끌어서 순서 바꾸기" aria-label="끌어서 순서 바꾸기">
+            <GripIcon />
+          </span>
+          {renderRow(item)}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// 무지개 순서 기본색 12개 → 누르면 진한 색부터 연한 색까지 10단계
+function ColorPicker({ value, onChange }) {
+  const initial = Math.max(0, COLOR_FAMILIES.findIndex((f) => f.shades.includes(value)));
+  const [family, setFamily] = useState(initial);
+  return (
+    <div className="picker">
+      <div className="picker-base">
+        {COLOR_FAMILIES.map((f, i) => (
+          <button
+            key={f.name}
+            className={'swatch round' + (i === family ? ' on' : '')}
+            style={{ background: f.shades[4] }}
+            onClick={() => setFamily(i)}
+            title={f.name}
+            aria-label={f.name}
+          />
+        ))}
+      </div>
+      <div className="picker-shades">
+        {COLOR_FAMILIES[family].shades.map((c, i) => (
+          <button
+            key={c}
+            className={'shade' + (c === value ? ' on' : '')}
+            style={{ background: c }}
+            onClick={() => onChange(c)}
+            aria-label={`${COLOR_FAMILIES[family].name} ${i + 1}단계`}
+          />
+        ))}
+      </div>
+      <div className="picker-foot">
+        <span>진한 색</span>
+        <span>연한 색</span>
+      </div>
+    </div>
+  );
+}
+
 function Subjects({ data, update, toast }) {
   const [name, setName] = useState('');
   const [openColor, setOpenColor] = useState(null);
-  const [dragOrder, setDragOrder] = useState(null);
-  const rowRefs = useRef({});
   const visible = data.subjects.filter((s) => !s.hidden);
   const hidden = data.subjects.filter((s) => s.hidden);
-  const ordered = dragOrder ? dragOrder.map((id) => visible.find((s) => s.id === id)).filter(Boolean) : visible;
 
   function add() {
     const n = name.trim();
     if (!n) return;
     if (data.subjects.some((s) => s.name === n && !s.hidden)) {
-      toast('같은 이름의 과목이 이미 있다.', 'warn');
+      toast('같은 이름의 과목이 이미 있어요.', 'warn');
       return;
     }
     update((d) => {
-      d.subjects.push({ id: uid(), name: n, color: PALETTE[d.subjects.length % PALETTE.length], hidden: false });
+      d.subjects.push({ id: uid(), name: n, color: defaultSubjectColor(d.subjects.length), hidden: false });
     });
     setName('');
   }
@@ -58,48 +164,14 @@ function Subjects({ data, update, toast }) {
         d.subjects = d.subjects.filter((y) => y.id !== s.id);
       }
     });
-    toast(used ? `'${s.name}' 과목을 숨겼다. 이미 넣은 블록의 색은 그대로 남는다.` : `'${s.name}' 과목을 삭제했다.`);
+    toast(used ? `'${s.name}' 과목을 숨겼어요. 이미 넣은 블록의 색은 그대로 남아요.` : `'${s.name}' 과목을 삭제했어요.`);
   }
 
-  // 손잡이를 끌어서 순서 바꾸기
-  function startDrag(e, id) {
-    e.preventDefault();
-    let order = visible.map((s) => s.id);
-    setDragOrder(order);
-    const move = (ev) => {
-      const y = ev.clientY;
-      const from = order.indexOf(id);
-      let to = from;
-      order.forEach((oid, i) => {
-        const el = rowRefs.current[oid];
-        if (!el || oid === id) return;
-        const r = el.getBoundingClientRect();
-        const mid = r.top + r.height / 2;
-        if (i < from && y < mid) to = Math.min(to, i);
-        if (i > from && y > mid) to = Math.max(to, i);
-      });
-      if (to !== from) {
-        order = [...order];
-        order.splice(from, 1);
-        order.splice(to, 0, id);
-        setDragOrder(order);
-      }
-    };
-    const up = () => {
-      window.removeEventListener('pointermove', move);
-      window.removeEventListener('pointerup', up);
-      window.removeEventListener('pointercancel', up);
-      const final = order;
-      setDragOrder(null);
-      update((d) => {
-        const vis = final.map((oid) => d.subjects.find((s) => s.id === oid)).filter(Boolean);
-        const rest = d.subjects.filter((s) => s.hidden);
-        d.subjects = [...vis, ...rest];
-      });
-    };
-    window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', up);
-    window.addEventListener('pointercancel', up);
+  function reorder(ids) {
+    update((d) => {
+      const vis = ids.map((id) => d.subjects.find((s) => s.id === id)).filter(Boolean);
+      d.subjects = [...vis, ...d.subjects.filter((s) => s.hidden)];
+    });
   }
 
   return (
@@ -113,13 +185,12 @@ function Subjects({ data, update, toast }) {
         />
         <button className="btn primary" onClick={add}>추가</button>
       </div>
-      {ordered.length === 0 && <p className="empty">아직 과목이 없다. 과목을 추가하면 블록이 과목 색으로 칠해진다.</p>}
-      <div className="mgr-list">
-        {ordered.map((s) => (
-          <div key={s.id} className="mgr-row" ref={(el) => (rowRefs.current[s.id] = el)}>
-            <span className="grip" onPointerDown={(e) => startDrag(e, s.id)} aria-label="순서 바꾸기" title="끌어서 순서 바꾸기">
-              <svg width="12" height="16" viewBox="0 0 12 16"><g fill="currentColor"><circle cx="3" cy="3" r="1.4" /><circle cx="9" cy="3" r="1.4" /><circle cx="3" cy="8" r="1.4" /><circle cx="9" cy="8" r="1.4" /><circle cx="3" cy="13" r="1.4" /><circle cx="9" cy="13" r="1.4" /></g></svg>
-            </span>
+      {visible.length === 0 && <p className="empty">아직 과목이 없어요. 과목을 추가하면 블록이 과목 색으로 칠해져요.</p>}
+      <SortableList
+        items={visible}
+        onReorder={reorder}
+        renderRow={(s) => (
+          <>
             <button
               className="swatch"
               style={{ background: s.color }}
@@ -128,26 +199,11 @@ function Subjects({ data, update, toast }) {
             />
             <input className="mgr-name" value={s.name} onChange={(e) => patch(s.id, { name: e.target.value })} />
             <button className="btn small danger-text" onClick={() => remove(s)}>삭제</button>
-            {openColor === s.id && (
-              <div className="palette">
-                {PALETTE.map((c) => (
-                  <button
-                    key={c}
-                    className={'swatch' + (c === s.color ? ' on' : '')}
-                    style={{ background: c }}
-                    onClick={() => patch(s.id, { color: c })}
-                    aria-label={c}
-                  />
-                ))}
-                <label className="custom-color">
-                  직접 고르기
-                  <input type="color" value={s.color} onChange={(e) => patch(s.id, { color: e.target.value })} />
-                </label>
-              </div>
-            )}
-          </div>
-        ))}
-      </div>
+            {openColor === s.id && <ColorPicker value={s.color} onChange={(c) => patch(s.id, { color: c })} />}
+          </>
+        )}
+      />
+      {visible.length > 1 && <p className="muted small">왼쪽 손잡이를 끌어서 순서를 바꿀 수 있어요.</p>}
       {hidden.length > 0 && (
         <div className="mgr-hidden">
           <span className="field-label">숨긴 과목</span>
@@ -176,20 +232,18 @@ function Categories({ data, update, toast }) {
     setName('');
   }
 
-  function move(i, dir) {
-    update((d) => {
-      const j = i + dir;
-      if (j < 0 || j >= d.categories.length) return;
-      [d.categories[i], d.categories[j]] = [d.categories[j], d.categories[i]];
-    });
-  }
-
   function remove(c) {
     update((d) => {
       d.categories = d.categories.filter((x) => x.id !== c.id);
       for (const t of d.tasks) if (t.categoryId === c.id) t.categoryId = '';
     });
-    toast(`'${c.name}' 카테고리를 삭제했다.`);
+    toast(`'${c.name}' 카테고리를 삭제했어요.`);
+  }
+
+  function reorder(ids) {
+    update((d) => {
+      d.categories = ids.map((id) => d.categories.find((c) => c.id === id)).filter(Boolean);
+    });
   }
 
   return (
@@ -203,9 +257,11 @@ function Categories({ data, update, toast }) {
         />
         <button className="btn primary" onClick={add}>추가</button>
       </div>
-      <div className="mgr-list">
-        {data.categories.map((c, i) => (
-          <div key={c.id} className="mgr-row">
+      <SortableList
+        items={data.categories}
+        onReorder={reorder}
+        renderRow={(c) => (
+          <>
             <input
               className="mgr-name"
               value={c.name}
@@ -216,13 +272,11 @@ function Categories({ data, update, toast }) {
                 })
               }
             />
-            <button className="btn small" onClick={() => move(i, -1)} disabled={i === 0} aria-label="위로">위로</button>
-            <button className="btn small" onClick={() => move(i, 1)} disabled={i === data.categories.length - 1} aria-label="아래로">아래로</button>
             <button className="btn small danger-text" onClick={() => remove(c)}>삭제</button>
-          </div>
-        ))}
-      </div>
-      <p className="muted small">카테고리는 블록 안에 작은 글자로 표시된다. 블록 색은 과목 색을 따른다.</p>
+          </>
+        )}
+      />
+      <p className="muted small">왼쪽 손잡이를 끌어서 순서를 바꿀 수 있어요. 카테고리는 블록 안에 작은 글자로 표시되고, 블록 색은 과목 색을 따라가요.</p>
     </div>
   );
 }

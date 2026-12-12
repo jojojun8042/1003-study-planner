@@ -167,7 +167,7 @@ export function dueNotifications(data, fromWall, toWall) {
         out.push({
           key: `${it.uid}:${before}`,
           title: it.title,
-          body: before > 0 ? `${before}분 뒤에 시작한다. (${range})` : `지금 시작한다. (${range})`,
+          body: before > 0 ? `${before}분 뒤에 시작해요. (${range})` : `지금 시작해요. (${range})`,
         });
       }
     }
@@ -205,8 +205,8 @@ export function dueNotifications(data, fromWall, toWall) {
         const parts = [];
         if (blocks) parts.push(`할 일 ${blocks}개`);
         if (fixed) parts.push(`고정 일정 ${fixed}개`);
-        let body = `오늘은 ${parts.join(', ') || '배치된 일정이 없'}${parts.length ? '가 있다.' : '다.'}`;
-        if (dueToday) body += ` 오늘 마감인 할 일이 ${dueToday}개 있다.`;
+        let body = parts.length ? `오늘은 ${parts.join(', ')}가 있어요.` : '오늘은 넣어 둔 일정이 없어요.';
+        if (dueToday) body += ` 오늘 마감인 할 일이 ${dueToday}개 있어요.`;
         out.push({ key: `m:${calToday}`, title: '오늘의 계획', body });
       }
     }

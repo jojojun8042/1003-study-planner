@@ -15,6 +15,7 @@ import {
   conflictMessage,
 } from '../lib/data.js';
 import { findConflicts } from '../lib/layout.js';
+import { completeAndCompact, deadlineError, blocksAfterDeadline } from '../lib/blocks.js';
 
 // init 형식
 // { mode: 'new', date, start, end, kind?, taskId? }
@@ -106,13 +107,13 @@ export default function BlockForm({ data, update, init, onClose, toast, onReinse
 
   function save() {
     const title = f.title.trim();
-    if (!title) return setError('이름을 입력해야 한다.');
-    if (f.end <= f.start) return setError('끝 시간은 시작 시간보다 늦어야 한다.');
+    if (!title) return setError('이름을 입력해 주세요.');
+    if (f.end <= f.start) return setError('끝 시간은 시작 시간보다 늦어야 해요.');
     const notifyBefore = f.notify === '' ? null : Number(f.notify);
 
     if (kind === 'fixed') {
-      if (!f.days.length) return setError('요일을 하나 이상 골라야 한다.');
-      if (f.startDate && f.endDate && f.endDate < f.startDate) return setError('적용 기간이 올바르지 않다.');
+      if (!f.days.length) return setError('요일을 하나 이상 골라 주세요.');
+      if (f.startDate && f.endDate && f.endDate < f.startDate) return setError('적용 기간이 올바르지 않아요.');
       const id = fixed ? fixed.id : uid();
       // 이번 주 기준으로 겹침 확인
       const ws = weekStartOf(f.date);
@@ -139,13 +140,18 @@ export default function BlockForm({ data, update, init, onClose, toast, onReinse
         });
       });
       if (titles.size) toast(conflictMessage([...titles]), 'warn');
-      else toast(fixed ? '고정 일정을 수정했다.' : '고정 일정을 추가했다.');
+      else toast(fixed ? '고정 일정을 수정했어요.' : '고정 일정을 추가했어요.');
       onClose();
       return;
     }
 
-    if (!f.deadline) return setError('마감일을 입력해야 한다.');
+    if (!f.deadline) return setError('마감일을 입력해 주세요.');
+    const dErr = deadlineError({ deadline: f.deadline }, f.date);
+    if (dErr) return setError(dErr);
     const blockId = block ? block.id : uid();
+    const existingTaskId = block ? block.taskId : taskChoice !== 'new' ? taskChoice : null;
+    const late = existingTaskId ? blocksAfterDeadline(data, existingTaskId, f.deadline, blockId) : 0;
+    if (late) return setError(`같은 할 일의 다른 블록 ${late}개가 마감일 뒤에 있어요. 마감일을 늦추거나 그 블록을 먼저 옮겨 주세요.`);
     const conflicts = findConflicts(itemsOnDate(data, f.date), f.start, f.end, `b:${blockId}`);
     const taskId = block ? block.taskId : taskChoice !== 'new' ? taskChoice : null;
     const newTaskId = taskId || uid();
@@ -172,13 +178,17 @@ export default function BlockForm({ data, update, init, onClose, toast, onReinse
       d.settings.aiDefault = f.aiData;
     });
     if (conflicts.length) toast(conflictMessage(conflicts), 'warn');
-    else toast(block ? '블록을 수정했다.' : '블록을 추가했다.');
+    else toast(block ? '블록을 수정했어요.' : '블록을 추가했어요.');
     onClose();
   }
 
   function setStatus(st) {
     if (!block) return;
     const next = block.status === st ? null : st;
+    const prevBlocks = data.blocks;
+    const prevTask = data.tasks.find((x) => x.id === block.taskId);
+    const prevDone = prevTask ? !!prevTask.done : false;
+    let result = { removed: 0, moved: 0 };
     update((d) => {
       const b = d.blocks.find((x) => x.id === block.id);
       if (b) b.status = next;
@@ -187,8 +197,26 @@ export default function BlockForm({ data, update, init, onClose, toast, onReinse
         if (next === 'done') t.done = true;
         else if (next === 'partial' || next === 'missed') t.done = false;
       }
+      if (next === 'done') result = completeAndCompact(d, block.id);
     });
-    if (next === 'done') toast('다 한 일로 표시했다. 할 일 목록에서 빠진다.');
+    if (next === 'done') {
+      if (result.removed) {
+        const msg =
+          `뒤쪽에 있던 같은 할 일 블록 ${result.removed}개를 지웠어요.` +
+          (result.moved ? ` 그날 일정 ${result.moved}개를 앞으로 당겼어요.` : '');
+        toast(msg, 'info', {
+          label: '되돌리기',
+          onClick: () =>
+            update((d) => {
+              d.blocks = structuredClone(prevBlocks);
+              const t = d.tasks.find((x) => x.id === block.taskId);
+              if (t) t.done = prevDone;
+            }),
+        });
+      } else {
+        toast('다 한 일로 표시했어요. 할 일 목록에서 빠져요.');
+      }
+    }
     setAskReinsert(next === 'partial' || next === 'missed');
   }
 
@@ -200,7 +228,7 @@ export default function BlockForm({ data, update, init, onClose, toast, onReinse
         d.blocks = d.blocks.filter((x) => x.taskId !== block.taskId);
       }
     });
-    toast(withTask ? '할 일과 블록을 삭제했다.' : '블록을 삭제했다.');
+    toast(withTask ? '할 일과 블록을 삭제했어요.' : '블록을 삭제했어요.');
     onClose();
   }
 
@@ -213,7 +241,7 @@ export default function BlockForm({ data, update, init, onClose, toast, onReinse
         d.fixedBlocks = d.fixedBlocks.filter((x) => x.id !== fixed.id);
       }
     });
-    toast(onlyThisWeek ? `${formatDate(init.date)}에만 고정 일정을 뺐다.` : '고정 일정을 삭제했다.');
+    toast(onlyThisWeek ? `${formatDate(init.date)}에만 고정 일정을 뺐어요.` : '고정 일정을 삭제했어요.');
     onClose();
   }
 
@@ -223,7 +251,7 @@ export default function BlockForm({ data, update, init, onClose, toast, onReinse
   if ((init.mode === 'edit-block' && !block) || (init.mode === 'edit-fixed' && !fixed)) {
     return (
       <Modal title="블록" onClose={onClose}>
-        <p className="muted">이 블록은 이미 삭제되었다.</p>
+        <p className="muted">이 블록은 이미 삭제되었어요.</p>
       </Modal>
     );
   }
@@ -262,7 +290,7 @@ export default function BlockForm({ data, update, init, onClose, toast, onReinse
           </div>
           {askReinsert && (
             <div className="notice">
-              다른 시간에 다시 넣겠는가?
+              다른 시간에 다시 넣을까요?
               <button className="btn small primary" onClick={() => onReinsert(block.taskId)}>다시 넣기</button>
             </div>
           )}
@@ -270,7 +298,7 @@ export default function BlockForm({ data, update, init, onClose, toast, onReinse
       )}
 
       {kind === 'task' && !isEdit && openTasks.length > 0 && (
-        <Field label="할 일 선택" hint="이미 있는 할 일을 고르면 그 할 일을 나눠서 배치한다.">
+        <Field label="할 일 선택" hint="이미 있는 할 일을 고르면 그 할 일을 나눠서 넣을 수 있어요.">
           <select value={taskChoice} onChange={(e) => chooseTask(e.target.value)}>
             <option value="new">새 할 일</option>
             {openTasks.map((t) => (
@@ -305,7 +333,7 @@ export default function BlockForm({ data, update, init, onClose, toast, onReinse
           </div>
         </>
       ) : (
-        <Field label="요일" hint="고정 일정은 모든 주에 회색으로 표시된다.">
+        <Field label="요일" hint="고정 일정은 모든 주에 회색으로 표시돼요.">
           <div className="chips">
             {DAY_NAMES.map((n, i) => (
               <button
@@ -348,13 +376,13 @@ export default function BlockForm({ data, update, init, onClose, toast, onReinse
 
       {kind === 'task' && (
         <Check checked={f.aiData} onChange={(v) => set({ aiData: v })}>
-          AI 데이터에 추가 (이 기록으로 자동 스케줄을 학습한다)
+          AI 데이터에 추가 (이 기록으로 자동 스케줄을 학습해요)
         </Check>
       )}
 
       {kind === 'task' && baseTask && otherBlocks.length > 0 && (
         <p className="muted small">
-          같은 할 일의 다른 블록 {otherBlocks.length}개에도 이름, 과목, 마감일 변경이 적용된다.
+          같은 할 일의 다른 블록 {otherBlocks.length}개에도 이름, 과목, 마감일 변경이 함께 적용돼요.
         </p>
       )}
 

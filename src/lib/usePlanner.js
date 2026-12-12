@@ -20,7 +20,7 @@ export function usePlanner(userId, enabled) {
       }
       setLoadError('');
     } catch (e) {
-      setLoadError(e.message || '데이터를 불러오지 못했다.');
+      setLoadError(e.message || '데이터를 불러오지 못했어요.');
     }
   }, [userId]);
 

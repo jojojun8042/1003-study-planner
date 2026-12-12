@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { PALETTE, SLOTS, slotLabel, uid } from '../lib/data.js';
+import { defaultSubjectColor, SLOTS, slotLabel, uid } from '../lib/data.js';
 
 export function Field({ label, children, hint }) {
   return (
@@ -64,7 +64,7 @@ export function SubjectSelect({ data, update, value, onChange }) {
       onChange(exists.id);
     } else {
       const id = uid();
-      const color = PALETTE[data.subjects.length % PALETTE.length];
+      const color = defaultSubjectColor(data.subjects.length);
       update((d) => {
         d.subjects.push({ id, name: n, color, hidden: false });
       });

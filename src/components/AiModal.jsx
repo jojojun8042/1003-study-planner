@@ -41,7 +41,7 @@ export default function AiModal({ data, update, today, nowSlot, onClose, toast }
         });
       }
     });
-    toast(`AI가 짠 블록 ${chosen.length}개를 시간표에 넣었다.`);
+    toast(`AI가 짠 블록 ${chosen.length}개를 시간표에 넣었어요.`);
     onClose();
   }
 
@@ -68,8 +68,8 @@ export default function AiModal({ data, update, today, nowSlot, onClose, toast }
             <span>데이터 {ready.n}/{READY_COUNT}개</span>
           </div>
           <p className="muted">
-            "AI 데이터에 추가"를 체크한 블록 중에서 진행 상태(다 했음, 조금 남음, 못 했음)를 표시한 블록이 데이터로 쌓인다.
-            블록이 {READY_COUNT}개 모이거나, 4주 이상 기록이 20개 넘게 쌓이면 자동 스케줄을 쓸 수 있다.
+            "AI 데이터에 추가"를 체크한 블록 중에서 진행 상태(다 했음, 조금 남음, 못 했음)를 표시한 블록이 데이터로 쌓여요.
+            블록이 {READY_COUNT}개 모이거나, 4주 이상 기록이 20개 넘게 쌓이면 자동 스케줄을 쓸 수 있어요.
           </p>
           {best.length > 0 && (
             <div className="ai-summary">
@@ -85,7 +85,7 @@ export default function AiModal({ data, update, today, nowSlot, onClose, toast }
             </div>
           )}
           <button className="btn primary wide-btn" disabled={!ready.ready} onClick={run}>
-            {ready.ready ? '남은 할 일로 스케줄 짜기' : '데이터가 더 모여야 한다'}
+            {ready.ready ? '남은 할 일로 스케줄 짜기' : '데이터가 더 모여야 해요'}
           </button>
         </>
       )}
@@ -93,10 +93,10 @@ export default function AiModal({ data, update, today, nowSlot, onClose, toast }
       {proposals && (
         <>
           {proposals.length === 0 ? (
-            <p className="empty">새로 배치할 할 일이 없다. 마감 전이고 아직 앞으로의 시간표에 넣지 않은 할 일만 배치한다.</p>
+            <p className="empty">새로 넣을 할 일이 없어요. 마감 전이고 아직 앞으로의 시간표에 넣지 않은 할 일만 넣어요.</p>
           ) : (
             <div className="ai-list">
-              <p className="muted small">미리보기다. 체크한 것만 시간표에 들어간다.</p>
+              <p className="muted small">미리보기예요. 체크한 것만 시간표에 들어가요.</p>
               {proposals.map((x, i) => {
                 const t = tasks[x.taskId];
                 if (!t) return null;
@@ -113,7 +113,7 @@ export default function AiModal({ data, update, today, nowSlot, onClose, toast }
                     <span className="muted">
                       {x.date
                         ? `${formatDate(x.date)} ${slotLabel(x.start)}~${slotLabel(x.end)}`
-                        : '마감 전까지 빈 시간이 없다'}
+                        : '마감 전까지 빈 시간이 없어요'}
                     </span>
                   </label>
                 );

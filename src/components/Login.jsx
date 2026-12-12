@@ -5,10 +5,10 @@ import { auth } from '../lib/firebase.js';
 const FALLBACK_CODES = ['auth/popup-blocked', 'auth/operation-not-supported-in-this-environment', 'auth/cancelled-popup-request'];
 
 function messageFor(code) {
-  if (code === 'auth/unauthorized-domain') return '이 주소가 Firebase 승인된 도메인에 없다. Firebase 콘솔에서 도메인을 추가해야 한다.';
-  if (code === 'auth/popup-closed-by-user') return '로그인 창이 닫혔다. 다시 시도하면 된다.';
-  if (code === 'auth/network-request-failed') return '인터넷 연결을 확인해야 한다.';
-  return '로그인하지 못했다. 잠시 뒤 다시 시도해야 한다.';
+  if (code === 'auth/unauthorized-domain') return '이 주소가 Firebase 승인된 도메인에 없어요. Firebase 콘솔에서 도메인을 추가해 주세요.';
+  if (code === 'auth/popup-closed-by-user') return '로그인 창이 닫혔어요. 다시 눌러 주세요.';
+  if (code === 'auth/network-request-failed') return '인터넷 연결을 확인해 주세요.';
+  return '로그인하지 못했어요. 잠시 뒤 다시 시도해 주세요.';
 }
 
 export default function Login() {
@@ -49,7 +49,7 @@ export default function Login() {
           <svg width="40" height="40" viewBox="0 0 40 40"><rect x="2" y="2" width="36" height="36" rx="9" fill="var(--accent)" /><path d="M11 13h18M11 20h18M11 27h11" stroke="#fff" strokeWidth="2.6" strokeLinecap="round" /></svg>
         </div>
         <h1>1003 공부 플래너</h1>
-        <p className="muted">하루를 30분 단위로 나눠 공부 계획을 세운다. 휴대폰과 컴퓨터에서 같은 계획을 볼 수 있다.</p>
+        <p className="muted">하루를 30분 단위로 나눠 공부 계획을 세워요. 휴대폰과 컴퓨터에서 같은 계획을 볼 수 있어요.</p>
         <button className="btn google" onClick={google} disabled={busy}>
           <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
             <path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z" />

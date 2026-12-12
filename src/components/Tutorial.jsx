@@ -1,84 +1,140 @@
-import { useEffect, useLayoutEffect, useState } from 'react';
-import { isIOS, isStandalone } from '../lib/push.js';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { isIOS, isStandalone, enableNotifications, permission, notificationSupported } from '../lib/push.js';
 
+// 직접 해 보면서 배우는 튜토리얼
+// action 단계는 사용자가 실제로 해내면(check 가 true) 자동으로 다음 단계로 넘어간다.
 function buildSteps(isMobile) {
-  const ios = isIOS() && !isStandalone();
+  const iosBrowser = isIOS() && !isStandalone();
   return [
     {
-      title: '공부 플래너에 온 것을 환영한다',
-      text: '주요 기능을 차례대로 소개한다. 언제든 건너뛸 수 있고, 설정에서 다시 볼 수 있다.',
+      id: 'intro',
+      title: '공부 플래너에 오신 걸 환영해요',
+      text: '직접 해 보면서 사용법을 익혀 볼게요. 과목 추가, 일정 넣기, 블록 옮기기, 진행 상태 표시까지 차례대로 안내해 드려요.',
     },
     {
-      target: 'timetable',
-      title: '시간표',
-      text: '하루는 오전 5시에 시작해서 30분 단위 48칸으로 나뉜다. 새벽 0시부터 5시까지는 전날 칸의 아래쪽에 표시된다.',
-    },
-    {
+      id: 'subject',
+      kind: 'action',
       target: 'subjects',
-      title: '과목 정하기',
-      text: '먼저 과목을 추가한다. 과목마다 색과 순서를 정할 수 있고, 할 일 블록은 과목 색으로 칠해진다. 카테고리(숙제, 추가 공부, 기타)도 여기서 관리한다.',
+      title: '1. 과목 추가하기',
+      text: '과목 버튼을 눌러 과목을 하나 추가해 보세요. 예를 들어 "수학"이요. 과목마다 색을 정할 수 있고, 할 일 블록은 그 색으로 칠해져요.',
+      check: (d, s) => d.subjects.filter((x) => !x.hidden).length > s.subjects,
     },
     {
+      id: 'fixed',
+      kind: 'action',
       target: 'add',
-      title: '블록 넣기',
-      text: '고정 일정(학교, 교회, 학원)과 할 일을 넣는다. 고정 일정은 회색으로 모든 주에 표시되고, 할 일에는 마감일을 정한다.',
+      title: '2. 고정 일정 넣기',
+      text: '블록 추가 버튼을 누르고 "고정 일정" 탭에서 학교나 학원처럼 매주 반복되는 일정을 넣어 보세요. 고정 일정은 모든 주에 회색으로 보여요.',
+      check: (d, s) => d.fixedBlocks.length > s.fixed,
     },
     {
-      target: 'timetable',
-      title: '시간표에서 바로 다루기',
+      id: 'task',
+      kind: 'action',
+      target: isMobile ? 'add' : 'timetable',
+      title: '3. 할 일 넣기',
       text: isMobile
-        ? '빈 칸을 누르면 그 시간으로 블록을 만든다. 블록을 길게 누른 뒤 끌면 옮겨지고, 블록의 위쪽이나 아래쪽 끝을 길게 누른 뒤 끌면 길이가 바뀐다.'
-        : '빈 칸을 드래그하면 그 시간만큼 블록을 만든다. 블록 가운데를 끌면 옮겨지고, 위쪽이나 아래쪽 끝을 끌면 길이가 바뀐다. 겹치면 한 칸을 나눠서 나란히 보여준다.',
+        ? '+ 버튼을 누르거나 시간표의 빈 칸을 눌러 할 일을 넣어 보세요. 과목과 마감일도 정해 주세요.'
+        : '시간표의 빈 칸을 위아래로 드래그하면 그 시간만큼 입력창이 열려요. 할 일을 하나 넣고 과목과 마감일도 정해 주세요.',
+      check: (d, s) => d.blocks.length > s.blocks,
     },
     {
+      id: 'move',
+      kind: 'action',
       target: 'timetable',
-      title: '진행 상태 표시',
-      text: '블록을 누르면 다 했음, 조금 남음, 못 했음 중 하나를 고를 수 있다. 다 했음을 고르면 할 일 목록에서 빠진다.',
+      title: '4. 블록 옮기기',
+      text: isMobile
+        ? '방금 넣은 블록을 길게 누른 뒤 끌어서 옮겨 보세요. 블록 위쪽이나 아래쪽 끝을 길게 눌러 끌면 길이가 바뀌어요.'
+        : '방금 넣은 블록의 가운데를 끌어서 옮겨 보세요. 위쪽이나 아래쪽 끝을 끌면 길이가 바뀌어요.',
+      check: (d, s) => d.blocks.some((b) => s.pos[b.id] && s.pos[b.id] !== `${b.date}|${b.start}|${b.end}`),
     },
     {
+      id: 'status',
+      kind: 'action',
+      target: 'timetable',
+      title: '5. 진행 상태 표시하기',
+      text: '블록을 눌러 "다 했음", "조금 남음", "못 했음" 중 하나를 골라 보세요. 블록 왼쪽에 초록, 노랑, 빨강으로 표시돼요.',
+      check: (d, s) => d.blocks.some((b) => (b.status || null) !== (s.status[b.id] ?? null) && b.id in s.status),
+    },
+    {
+      id: 'tasks',
       target: isMobile ? 'tab-tasks' : 'tasks',
-      title: '할 일 목록',
-      text: '마감일까지 해야 할 일이 마감이 가까운 순서로 보인다. 마감이 지난 일은 맨 위에 빨간색으로 표시된다.',
+      title: '6. 할 일 목록',
+      text: '할 일 목록에는 마감일까지 해야 할 일이 마감이 가까운 순서로 보여요. 끝내지 못한 일은 여기서 다시 시간표에 넣을 수 있어요.',
     },
     {
-      target: 'week',
-      title: isMobile ? '주와 요일 넘기기' : '주 넘기기',
-      text: isMobile
-        ? '이전 주, 다음 주 버튼으로 주를 넘기고, 요일 버튼으로 그날 시간표를 본다. 고정 일정은 모든 주에 그대로 있다.'
-        : '이전 주, 다음 주 버튼으로 주를 넘긴다. 고정 일정은 모든 주에 그대로 있고, 할 일 블록은 넣은 날짜에만 보인다.',
-    },
-    {
-      target: 'ai',
-      title: 'AI 자동 스케줄',
-      text: '블록을 넣을 때 "AI 데이터에 추가"를 체크하고 진행 상태를 표시하면 기록이 쌓인다. 기록이 충분히 모이면 남은 할 일을 자주 잘 해낸 시간대에 자동으로 배치한다.',
-    },
-    {
+      id: 'notify',
+      kind: 'notify',
       target: 'settings',
-      title: '알림 켜기',
-      text: ios
-        ? '설정에서 알림을 켠다. 아이폰은 Safari 아래쪽의 공유 버튼에서 "홈 화면에 추가"를 누른 뒤, 홈 화면의 아이콘으로 접속해야 알림을 켤 수 있다.'
-        : '설정에서 알림을 켜면 블록 시작 전, 마감 전날, 아침에 알림이 온다.',
+      title: '7. 알림 켜기',
+      text: iosBrowser
+        ? '아이폰은 Safari 아래쪽 공유 버튼에서 "홈 화면에 추가"를 누른 뒤, 홈 화면의 아이콘으로 접속해야 알림을 켤 수 있어요. 나중에 설정에서 켜 주세요.'
+        : '알림을 켜 두면 블록 시작 전, 마감 전날, 아침에 알려 드려요. 아래 버튼을 눌러 알림을 허용해 주세요.',
+      canEnable: !iosBrowser,
     },
     {
-      title: '준비가 끝났다',
-      text: '과목을 추가하고 고정 일정부터 넣어 보면 된다.',
+      id: 'done',
+      title: '준비가 끝났어요',
+      text: '위쪽 화살표로 주를 넘길 수 있어요. 진행 상태 기록이 쌓이면 AI 스케줄이 남은 할 일을 잘 해내는 시간에 자동으로 넣어 줘요. 튜토리얼은 설정에서 다시 볼 수 있어요.',
     },
   ];
 }
 
-export default function Tutorial({ isMobile, onDone, onStep }) {
-  const steps = buildSteps(isMobile);
+function makeSnapshot(data) {
+  const pos = {};
+  const status = {};
+  for (const b of data.blocks) {
+    pos[b.id] = `${b.date}|${b.start}|${b.end}`;
+    status[b.id] = b.status || null;
+  }
+  return {
+    subjects: data.subjects.filter((x) => !x.hidden).length,
+    fixed: data.fixedBlocks.length,
+    blocks: data.blocks.length,
+    pos,
+    status,
+  };
+}
+
+export default function Tutorial({ data, isMobile, modalOpen, userId, onDone, onStep }) {
+  const steps = useMemo(() => buildSteps(isMobile), [isMobile]);
   const [i, setI] = useState(0);
+  const [snap, setSnap] = useState(() => makeSnapshot(data));
+  const [success, setSuccess] = useState(false);
   const [rect, setRect] = useState(null);
+  const [notifyMsg, setNotifyMsg] = useState('');
   const step = steps[i];
+  const last = i === steps.length - 1;
+  const dataRef = useRef(data);
+  dataRef.current = data;
+
+  function go(n) {
+    setSuccess(false);
+    setNotifyMsg('');
+    setSnap(makeSnapshot(dataRef.current));
+    setI(n);
+  }
 
   useEffect(() => {
     if (onStep) onStep(step.target);
   }, [i]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // 사용자가 해냈는지 확인
+  useEffect(() => {
+    if (step.kind !== 'action' || success) return;
+    if (step.check(data, snap)) setSuccess(true);
+  }, [data, snap, step, success]);
+
+  // 해냈으면 잠깐 "잘했어요!"를 보여 주고 다음 단계로
+  useEffect(() => {
+    if (!success) return;
+    const t = setTimeout(() => go(i + 1), 1100);
+    return () => clearTimeout(t);
+  }, [success, i]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // 강조할 위치 계산 (화면이 바뀌어도 따라가도록 주기적으로)
   useLayoutEffect(() => {
     const measure = () => {
-      if (!step.target) return setRect(null);
+      if (!step.target || modalOpen) return setRect(null);
       const el = document.querySelector(`[data-tour="${step.target}"]`);
       if (!el) return setRect(null);
       const r = el.getBoundingClientRect();
@@ -88,48 +144,72 @@ export default function Tutorial({ isMobile, onDone, onStep }) {
       const left = Math.max(4, r.left - pad);
       const bottom = Math.min(window.innerHeight - 4, r.bottom + pad);
       const right = Math.min(window.innerWidth - 4, r.right + pad);
-      setRect({ top, left, width: right - left, height: bottom - top });
+      setRect((old) =>
+        old && old.top === top && old.left === left && old.width === right - left && old.height === bottom - top
+          ? old
+          : { top, left, width: right - left, height: bottom - top },
+      );
     };
-    const t = setTimeout(measure, 60);
     measure();
+    const t = setInterval(measure, 400);
     window.addEventListener('resize', measure);
     return () => {
-      clearTimeout(t);
+      clearInterval(t);
       window.removeEventListener('resize', measure);
     };
-  }, [i, step.target]);
+  }, [i, step.target, modalOpen]);
 
-  const last = i === steps.length - 1;
+  async function turnOn() {
+    const r = await enableNotifications(userId);
+    setNotifyMsg(r.message);
+    if (r.ok) setSuccess(true);
+  }
 
-  // 말풍선 위치: 대상 아래 공간이 있으면 아래, 없으면 위, 큰 대상이면 화면 가운데
+  // 입력창이 열려 있을 때는 화면을 가리지 않게 작은 안내만 띄운다
+  if (modalOpen) {
+    return (
+      <div className={'tour-dock' + (isMobile ? ' mobile' : '') + (success ? ' ok' : '')} role="status">
+        <span className="tour-dock-step">{success ? `${step.title} · 잘했어요!` : step.title}</span>
+        {!isMobile && !success && <span className="tour-dock-text">{step.text}</span>}
+      </div>
+    );
+  }
+
+  const isAction = step.kind === 'action';
+  const blocking = !isAction && step.kind !== 'notify';
+
   let cardStyle = {};
   if (rect) {
     const vh = window.innerHeight;
-    const cardH = 210;
+    const cardH = 230;
     const big = rect.height > vh * 0.5;
-    if (big) cardStyle = { top: '50%', transform: 'translateY(-50%)' };
+    if (big) cardStyle = isMobile ? { bottom: 80 } : { bottom: 24, right: 24, left: 'auto', marginLeft: 0 };
     else if (rect.top + rect.height + cardH + 12 < vh) cardStyle = { top: rect.top + rect.height + 12 };
     else cardStyle = { top: Math.max(12, rect.top - cardH - 12) };
   }
 
   return (
-    <div className="tour">
-      {rect ? (
-        <div className="tour-hole" style={rect} />
-      ) : (
-        <div className="tour-dim" />
-      )}
-      <div className={'tour-card' + (rect ? '' : ' center')} style={cardStyle} role="dialog" aria-label="튜토리얼">
+    <div className={'tour' + (blocking ? '' : ' passthrough')}>
+      {rect ? <div className="tour-hole" style={rect} /> : blocking ? <div className="tour-dim" /> : null}
+      <div className={'tour-card' + (rect ? '' : ' center') + (success ? ' ok' : '')} style={cardStyle} role="dialog" aria-label="튜토리얼">
         <div className="tour-count">{i + 1} / {steps.length}</div>
-        <h3>{step.title}</h3>
+        <h3>{success ? '잘했어요!' : step.title}</h3>
         <p>{step.text}</p>
+        {step.kind === 'notify' && step.canEnable && notificationSupported() && permission() !== 'granted' && (
+          <button className="btn primary wide-btn" onClick={turnOn}>알림 켜기</button>
+        )}
+        {step.kind === 'notify' && permission() === 'granted' && <p className="tour-note">이미 알림이 켜져 있어요.</p>}
+        {notifyMsg && <p className="tour-note">{notifyMsg}</p>}
+        {isAction && !success && <p className="tour-note">직접 해 보면 자동으로 다음 단계로 넘어가요.</p>}
         <div className="tour-btns">
-          {!last && <button className="btn ghost" onClick={onDone}>건너뛰기</button>}
+          {!last && <button className="btn ghost" onClick={onDone}>튜토리얼 끝내기</button>}
           <span className="spacer" />
-          {i > 0 && <button className="btn" onClick={() => setI(i - 1)}>이전</button>}
-          <button className="btn primary" onClick={() => (last ? onDone() : setI(i + 1))}>
-            {last ? '시작하기' : '다음'}
-          </button>
+          {i > 0 && !success && <button className="btn" onClick={() => go(i - 1)}>이전</button>}
+          {!success && (
+            <button className={'btn' + (isAction ? '' : ' primary')} onClick={() => (last ? onDone() : go(i + 1))}>
+              {last ? '시작하기' : isAction ? '건너뛰기' : i === 0 ? '시작하기' : '다음'}
+            </button>
+          )}
         </div>
       </div>
     </div>

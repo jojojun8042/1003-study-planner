@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { STATUS, diffDays, formatDate, subjectColor } from '../lib/data.js';
+import { taskDrag } from '../lib/dnd.js';
 
 function dday(today, deadline) {
   if (!deadline) return { text: '마감일 없음', cls: '' };
@@ -44,7 +45,7 @@ export default function TaskPanel({ data, update, today, isMobile, onNewTask, on
       const x = d.tasks.find((y) => y.id === t.id);
       if (x) x.done = !x.done;
     });
-    toast(t.done ? '할 일을 다시 목록에 넣었다.' : '다 한 일로 표시했다.');
+    toast(t.done ? '할 일을 다시 목록에 넣었어요.' : '다 한 일로 표시했어요.');
   }
 
   return (
@@ -74,7 +75,7 @@ export default function TaskPanel({ data, update, today, isMobile, onNewTask, on
       <div className="panel-list">
         {list.length === 0 && (
           <p className="empty">
-            {showDone ? '다 한 일이 아직 없다.' : '해야 할 일이 없다. 할 일 추가 버튼이나 시간표에서 할 일을 넣을 수 있다.'}
+            {showDone ? '다 한 일이 아직 없어요.' : '해야 할 일이 없어요. 할 일 추가 버튼이나 시간표에서 할 일을 넣을 수 있어요.'}
           </p>
         )}
         {list.map(({ t, blocks, last }) => {
@@ -87,6 +88,10 @@ export default function TaskPanel({ data, update, today, isMobile, onNewTask, on
               onDragStart={(e) => {
                 e.dataTransfer.setData('text/task-id', t.id);
                 e.dataTransfer.effectAllowed = 'copy';
+                taskDrag.taskId = t.id;
+              }}
+              onDragEnd={() => {
+                taskDrag.taskId = null;
               }}
             >
               <button
@@ -111,13 +116,15 @@ export default function TaskPanel({ data, update, today, isMobile, onNewTask, on
                 </div>
               </div>
               {!t.done && (
-                <button className="btn small" onClick={() => onPlaceTask(t.id)}>시간표에 넣기</button>
+                <button className="btn small" onClick={() => onPlaceTask(t.id)}>
+                  {blocks.length ? '시간표에 추가하기' : '시간표에 넣기'}
+                </button>
               )}
             </div>
           );
         })}
       </div>
-      {!isMobile && <p className="panel-tip">할 일을 끌어서 시간표에 놓아도 블록이 생긴다.</p>}
+      {!isMobile && <p className="panel-tip">할 일을 끌어서 시간표에 놓아도 블록이 생겨요.</p>}
     </aside>
   );
 }

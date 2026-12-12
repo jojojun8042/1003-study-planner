@@ -13,6 +13,7 @@ import {
   textColorFor,
 } from '../lib/data.js';
 import { layoutDay } from '../lib/layout.js';
+import { taskDrag } from '../lib/dnd.js';
 
 const LONG_PRESS_MS = 380;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -27,11 +28,13 @@ export default function Timetable({
   onOpenItem,
   onChangeItem,
   onDropTask,
+  slideDir,
 }) {
   const scrollRef = useRef(null);
   const colsRef = useRef(null);
   const drag = useRef(null);
   const [ghost, setGhost] = useState(null);
+  const [dropGhost, setDropGhost] = useState(null);
   const [now, setNow] = useState(nowSlotPosition());
 
   // 이벤트 핸들러가 항상 최신 값을 보도록
@@ -89,7 +92,7 @@ export default function Timetable({
       if (moving) {
         per[ghost.dayIdx] = [
           ...per[ghost.dayIdx],
-          { ...moving, start: ghost.start, end: ghost.end, dragging: true },
+          { ...moving, start: ghost.start, end: ghost.end, dragging: true, invalid: ghost.invalid },
         ];
       }
     }
@@ -169,7 +172,9 @@ export default function Timetable({
         const delta = slotAt(y) - slotAt(d.y0);
         const start = clamp(it.start + delta, 0, SLOTS - len);
         const dayIdx = canChangeDay(it) ? dayAt(x) : d.dayIdx;
-        g = { uid: it.uid, dayIdx, start, end: start + len };
+        const task = it.kind === 'block' ? lookups.tasks[it.taskId] : null;
+        const invalid = !!(task && task.deadline && live.current.days[dayIdx] > task.deadline);
+        g = { uid: it.uid, dayIdx, start, end: start + len, invalid };
       } else if (d.type === 'resize-top') {
         g = { uid: it.uid, dayIdx: d.dayIdx, start: clamp(slotAt(y, true), 0, it.end - 1), end: it.end };
       } else {
@@ -259,7 +264,7 @@ export default function Timetable({
         <div className="tt-head">
           <div className="tt-corner" />
           {days.map((d) => (
-            <div key={d} className={'tt-dayhead' + (d === today ? ' today' : '')}>
+            <div key={d} className={'tt-dayhead' + (d === today ? ' today' : '') + (slideDir ? ' slide-' + slideDir : '')}>
               <span className="dn">{DAY_NAMES[weekdayIndex(d)]}</span>
               <span className="dd">{formatDate(d, false)}</span>
             </div>
@@ -273,16 +278,31 @@ export default function Timetable({
               </div>
             ))}
           </div>
-          <div className="tt-cols" ref={colsRef}>
+          <div
+            className="tt-cols"
+            ref={colsRef}
+            onDragLeave={(e) => {
+              if (!colsRef.current.contains(e.relatedTarget)) setDropGhost(null);
+            }}
+          >
             {columns.map((items, i) => (
               <div
                 key={days[i]}
-                className={'tt-col' + (i === todayIdx ? ' today' : '')}
+                className={'tt-col' + (i === todayIdx ? ' today' : '') + (slideDir ? ' slide-' + slideDir : '')}
                 onPointerDown={(e) => begin(e, { type: 'create', dayIdx: i })}
                 onDragOver={(e) => {
-                  if (e.dataTransfer.types.includes('text/task-id')) e.preventDefault();
+                  if (!e.dataTransfer.types.includes('text/task-id')) return;
+                  e.preventDefault();
+                  const start = Math.min(clamp(slotAt(e.clientY), 0, SLOTS - 1), SLOTS - 2);
+                  const task = taskDrag.taskId ? lookups.tasks[taskDrag.taskId] : null;
+                  const subj = task && lookups.subjects[task.subjectId];
+                  const invalid = !!(task && task.deadline && days[i] > task.deadline);
+                  if (!dropGhost || dropGhost.dayIdx !== i || dropGhost.start !== start) {
+                    setDropGhost({ dayIdx: i, start, end: start + 2, color: subj ? subj.color : NO_SUBJECT_COLOR, invalid, title: task ? task.title : '' });
+                  }
                 }}
                 onDrop={(e) => {
+                  setDropGhost(null);
                   const id = e.dataTransfer.getData('text/task-id');
                   if (id) {
                     e.preventDefault();
@@ -313,6 +333,18 @@ export default function Timetable({
                     style={{ top: ghost.start * rowH + 1, height: (ghost.end - ghost.start) * rowH - 2 }}
                   >
                     {slotLabel(ghost.start)}~{slotLabel(ghost.end)}
+                  </div>
+                )}
+                {dropGhost && dropGhost.dayIdx === i && (
+                  <div
+                    className={'tt-drop' + (dropGhost.invalid ? ' invalid' : '')}
+                    style={{
+                      top: dropGhost.start * rowH + 1,
+                      height: (dropGhost.end - dropGhost.start) * rowH - 2,
+                      background: dropGhost.invalid ? undefined : dropGhost.color,
+                    }}
+                  >
+                    {dropGhost.invalid ? '마감일 뒤예요' : `${dropGhost.title} ${slotLabel(dropGhost.start)}~${slotLabel(dropGhost.end)}`}
                   </div>
                 )}
                 {i === todayIdx && now >= 0 && now < SLOTS && (
@@ -347,6 +379,7 @@ function BlockView({ it, rowH, handle, lookups, onDown }) {
     it.kind,
     it.status ? 'st-' + it.status : '',
     it.dragging ? 'dragging' : '',
+    it.invalid ? 'invalid' : '',
     len === 1 ? 'short' : '',
     it.cols > 1 ? 'split' : '',
   ].join(' ');
@@ -365,7 +398,7 @@ function BlockView({ it, rowH, handle, lookups, onDown }) {
       onPointerDown={(e) => onDown(e, 'body')}
       title={`${it.title} ${slotLabel(it.start)}~${slotLabel(it.end)}`}
     >
-      {it.status && <span className="blk-stripe" />}
+      {it.status && <span className="blk-stripe" style={{ background: STATUS[it.status].color }} />}
       <div className="blk-in">
         <div className="blk-title">
           {cat && <span className="blk-cat">{cat}</span>}

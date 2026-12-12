@@ -46,14 +46,14 @@ export function serverPushActive() {
 // 알림 켜기 (반드시 버튼 클릭 같은 사용자 동작 안에서 호출해야 한다)
 export async function enableNotifications(userId) {
   if (!notificationSupported()) {
-    return { ok: false, message: '이 브라우저는 알림을 지원하지 않는다.' };
+    return { ok: false, message: '이 브라우저는 알림을 지원하지 않아요.' };
   }
   if (isIOS() && !isStandalone()) {
-    return { ok: false, message: '아이폰은 홈 화면에 추가한 앱에서만 알림을 켤 수 있다.' };
+    return { ok: false, message: '아이폰은 홈 화면에 추가한 앱에서만 알림을 켤 수 있어요.' };
   }
   const result = await Notification.requestPermission();
   if (result !== 'granted') {
-    return { ok: false, message: '알림 권한이 거부되었다. 브라우저 설정에서 허용해야 한다.' };
+    return { ok: false, message: '알림 권한이 거부되었어요. 브라우저 설정에서 허용해 주세요.' };
   }
   if (app && db && userId && VAPID_KEY && (await isSupported().catch(() => false))) {
     try {
@@ -68,14 +68,14 @@ export async function enableNotifications(userId) {
       });
       localStorage.setItem(TOKEN_KEY, token);
       localStorage.setItem(SERVER_FLAG, '1');
-      return { ok: true, message: '알림이 켜졌다. 사이트를 닫아도 알림이 온다. (최대 몇 분 늦게 올 수 있다)' };
+      return { ok: true, message: '알림이 켜졌어요. 사이트를 닫아도 알림이 와요. (몇 분 늦게 올 수 있어요)' };
     } catch {
       localStorage.removeItem(SERVER_FLAG);
-      return { ok: true, message: '알림이 켜졌다. 다만 서버 알림 등록에 실패해서 사이트가 열려 있을 때만 알림이 온다.' };
+      return { ok: true, message: '알림이 켜졌어요. 다만 서버 알림 등록에 실패해서 사이트가 열려 있을 때만 알림이 와요.' };
     }
   }
   localStorage.removeItem(SERVER_FLAG);
-  return { ok: true, message: '알림이 켜졌다. 지금은 사이트가 열려 있을 때만 알림이 온다.' };
+  return { ok: true, message: '알림이 켜졌어요. 지금은 사이트가 열려 있을 때만 알림이 와요.' };
 }
 
 export async function disableNotifications() {

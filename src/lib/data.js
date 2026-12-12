@@ -13,15 +13,34 @@ export * from '../shared/schedule.js';
 export const FIXED_COLOR = '#9aa0a6';
 export const NO_SUBJECT_COLOR = '#4f6d8a';
 
-export const PALETTE = [
-  '#3b6fd8', '#e0533d', '#2f9e6b', '#e39b1b', '#8a55d6', '#d6458f',
-  '#1f9fb5', '#6b8e23', '#c4633a', '#4a5bd4', '#b8862b', '#5f6b7a',
+// 과목 색: 무지개 순서 12가지 색 x 진한 색부터 연한 색까지 10단계
+export const COLOR_FAMILIES = [
+  { name: '빨강', shades: ['#621d1c', '#832323', '#a32c2d', '#c1403e', '#d95b56', '#e97871', '#f5968f', '#fdb5af', '#fed2cd', '#fee9e6'] },
+  { name: '주황', shades: ['#5c2501', '#783302', '#954103', '#b65100', '#d4651c', '#e3814a', '#f09d72', '#f9ba9a', '#fed4bf', '#feeae0'] },
+  { name: '귤', shades: ['#5e3900', '#774a03', '#955e02', '#b47305', '#d08506', '#eb9708', '#f3ae58', '#fcc687', '#fedbb3', '#ffedd9'] },
+  { name: '노랑', shades: ['#5f4f01', '#796505', '#947b01', '#b09308', '#cdac00', '#e2be0a', '#eed059', '#f6df88', '#fbebb2', '#fdf6d8'] },
+  { name: '연두', shades: ['#334b02', '#426003', '#547a02', '#679402', '#79ab1a', '#8fbf44', '#a5ce6f', '#bede97', '#d5eabc', '#e9f5dc'] },
+  { name: '초록', shades: ['#02441f', '#045a2c', '#037138', '#048a45', '#16a356', '#4fb772', '#79c990', '#a1dbaf', '#c4e9cc', '#e0f5e5'] },
+  { name: '청록', shades: ['#02423a', '#04574d', '#046d61', '#028577', '#069f8e', '#0cb7a4', '#4cccba', '#89ddcf', '#b7ebe1', '#daf6f0'] },
+  { name: '하늘', shades: ['#013e51', '#045269', '#076783', '#017fa1', '#0897be', '#05aedc', '#54c3eb', '#8cd7f4', '#b8e7fa', '#daf3fe'] },
+  { name: '파랑', shades: ['#12366a', '#14488f', '#1a5ab3', '#2c70d1', '#4688e8', '#659ff4', '#86b6fd', '#abcdfe', '#cbe0fe', '#e5efff'] },
+  { name: '남색', shades: ['#2a316b', '#38408f', '#4750b3', '#5a65d1', '#6f7de8', '#8696f5', '#9faefd', '#bbc7ff', '#d4dcfe', '#eaeefe'] },
+  { name: '보라', shades: ['#422862', '#583484', '#6f41a5', '#8655c2', '#9c6ed8', '#af88e6', '#c2a2f1', '#d5bef9', '#e4d6fd', '#f2eaff'] },
+  { name: '분홍', shades: ['#5c1d3f', '#7a2454', '#992d6a', '#b54080', '#cd5a97', '#de77ab', '#ec95be', '#f6b4d2', '#fcd0e3', '#fee7f1'] },
 ];
 
+// 각 색의 기본 단계 (진한 쪽에서 5번째)
+export const BASE_SHADE = 4;
+export const PALETTE = COLOR_FAMILIES.map((f) => f.shades[BASE_SHADE]);
+
+export function defaultSubjectColor(index) {
+  return PALETTE[index % PALETTE.length];
+}
+
 export const STATUS = {
-  done: { label: '다 했음' },
-  partial: { label: '조금 남음' },
-  missed: { label: '못 했음' },
+  done: { label: '다 했음', color: '#22a06b' },
+  partial: { label: '조금 남음', color: '#e8b10c' },
+  missed: { label: '못 했음', color: '#e5484d' },
 };
 
 export const NOTIFY_OPTIONS = [
@@ -137,7 +156,7 @@ export function conflictMessage(titles) {
   const name = titles.length > 1 ? `${first} 외 ${titles.length - 1}개` : first;
   const base = titles.length > 1 ? `${first} 외 ${titles.length - 1}개` : titles[0];
   const particle = josa(base, '와', '과').slice(base.length);
-  return `${name}${particle} 시간이 겹친다. 겹친 블록은 나란히 표시된다.`;
+  return `${name}${particle} 시간이 겹쳐요. 겹친 블록은 나란히 표시돼요.`;
 }
 
 export function subjectColor(data, subjectId) {
