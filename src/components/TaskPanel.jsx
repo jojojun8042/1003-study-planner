@@ -1,0 +1,123 @@
+import { useMemo, useState } from 'react';
+import { STATUS, diffDays, formatDate, subjectColor } from '../lib/data.js';
+
+function dday(today, deadline) {
+  if (!deadline) return { text: '마감일 없음', cls: '' };
+  const n = diffDays(today, deadline);
+  if (n < 0) return { text: `기한 ${-n}일 지남`, cls: 'over' };
+  if (n === 0) return { text: 'D-day', cls: 'soon' };
+  return { text: `D-${n}`, cls: n <= 2 ? 'soon' : '' };
+}
+
+export default function TaskPanel({ data, update, today, isMobile, onNewTask, onEditTask, onPlaceTask, toast }) {
+  const [subject, setSubject] = useState('');
+  const [category, setCategory] = useState('');
+  const [showDone, setShowDone] = useState(false);
+
+  const list = useMemo(() => {
+    const byTask = {};
+    for (const b of data.blocks) (byTask[b.taskId] ||= []).push(b);
+    return data.tasks
+      .filter((t) => (showDone ? t.done : !t.done))
+      .filter((t) => !subject || t.subjectId === subject)
+      .filter((t) => !category || t.categoryId === category)
+      .map((t) => {
+        const blocks = (byTask[t.id] || []).slice().sort((a, b) => a.date.localeCompare(b.date) || a.start - b.start);
+        const withStatus = blocks.filter((b) => b.status);
+        return { t, blocks, last: withStatus.length ? withStatus[withStatus.length - 1].status : null };
+      })
+      .sort((a, b) => {
+        const ao = a.t.deadline && a.t.deadline < today ? 0 : 1;
+        const bo = b.t.deadline && b.t.deadline < today ? 0 : 1;
+        if (!showDone && ao !== bo) return ao - bo;
+        const ad = a.t.deadline || '9999';
+        const bd = b.t.deadline || '9999';
+        return showDone ? bd.localeCompare(ad) : ad.localeCompare(bd);
+      });
+  }, [data, subject, category, showDone, today]);
+
+  const cats = {};
+  for (const c of data.categories) cats[c.id] = c.name;
+
+  function toggleDone(t) {
+    update((d) => {
+      const x = d.tasks.find((y) => y.id === t.id);
+      if (x) x.done = !x.done;
+    });
+    toast(t.done ? '할 일을 다시 목록에 넣었다.' : '다 한 일로 표시했다.');
+  }
+
+  return (
+    <aside className={'panel' + (isMobile ? ' mobile' : '')} data-tour="tasks">
+      <div className="panel-head">
+        <h2>{showDone ? '다 한 일' : '할 일 목록'}</h2>
+        <button className="btn small primary" onClick={onNewTask}>할 일 추가</button>
+      </div>
+      <div className="panel-filters">
+        <select value={subject} onChange={(e) => setSubject(e.target.value)} aria-label="과목 필터">
+          <option value="">모든 과목</option>
+          {data.subjects.filter((s) => !s.hidden).map((s) => (
+            <option key={s.id} value={s.id}>{s.name}</option>
+          ))}
+        </select>
+        <select value={category} onChange={(e) => setCategory(e.target.value)} aria-label="카테고리 필터">
+          <option value="">모든 카테고리</option>
+          {data.categories.map((c) => (
+            <option key={c.id} value={c.id}>{c.name}</option>
+          ))}
+        </select>
+        <button className={'btn small' + (showDone ? ' on' : '')} onClick={() => setShowDone((v) => !v)}>
+          {showDone ? '남은 일 보기' : '다 한 일 보기'}
+        </button>
+      </div>
+
+      <div className="panel-list">
+        {list.length === 0 && (
+          <p className="empty">
+            {showDone ? '다 한 일이 아직 없다.' : '해야 할 일이 없다. 할 일 추가 버튼이나 시간표에서 할 일을 넣을 수 있다.'}
+          </p>
+        )}
+        {list.map(({ t, blocks, last }) => {
+          const dd = dday(today, t.deadline);
+          return (
+            <div
+              key={t.id}
+              className={'task' + (dd.cls === 'over' && !t.done ? ' over' : '') + (t.done ? ' done' : '')}
+              draggable={!isMobile && !t.done}
+              onDragStart={(e) => {
+                e.dataTransfer.setData('text/task-id', t.id);
+                e.dataTransfer.effectAllowed = 'copy';
+              }}
+            >
+              <button
+                className={'task-check' + (t.done ? ' on' : '')}
+                onClick={() => toggleDone(t)}
+                aria-label={t.done ? '다 한 일 취소' : '다 한 일로 표시'}
+              >
+                <svg width="12" height="12" viewBox="0 0 12 12"><path d="M2.5 6.2l2.3 2.3 4.7-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
+              </button>
+              <div className="task-main" onClick={() => onEditTask(t.id)}>
+                <div className="task-title">
+                  <span className="dot" style={{ background: subjectColor(data, t.subjectId) }} />
+                  {t.title}
+                </div>
+                <div className="task-meta">
+                  {cats[t.categoryId] && <span className="tag">{cats[t.categoryId]}</span>}
+                  <span className={'dday ' + (t.done ? '' : dd.cls)}>{t.deadline ? formatDate(t.deadline) + ' 마감' : ''} {t.done ? '' : dd.text}</span>
+                </div>
+                <div className="task-sub">
+                  {blocks.length ? `${blocks.length}번 배치` : '아직 배치 안 함'}
+                  {last ? ` · 마지막: ${STATUS[last].label}` : ''}
+                </div>
+              </div>
+              {!t.done && (
+                <button className="btn small" onClick={() => onPlaceTask(t.id)}>시간표에 넣기</button>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      {!isMobile && <p className="panel-tip">할 일을 끌어서 시간표에 놓아도 블록이 생긴다.</p>}
+    </aside>
+  );
+}

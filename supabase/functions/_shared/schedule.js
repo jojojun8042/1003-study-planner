@@ -1,0 +1,216 @@
+// 시간 계산과 알림 계산을 담당하는 공용 모듈.
+// 브라우저(React 앱)와 Supabase Edge Function(Deno) 양쪽에서 그대로 import 한다.
+// 그래서 외부 라이브러리를 쓰지 않는 순수 JS로만 작성한다.
+//
+// 용어
+// - 칸(slot): 0~47. 0 = 05:00~05:30, 47 = 04:30~05:00(다음날 새벽)
+// - 플래너 날짜(dateKey): 'YYYY-MM-DD'. 하루는 05:00에 시작하므로
+//   12/15 새벽 01:00은 플래너 날짜로 12/14에 속한다.
+// - wall: 특정 시간대의 "벽시계 시각"을 UTC 기준 ms 숫자로 표현한 값.
+//   시간대 변환 없이 날짜/시간을 비교하기 위해 사용한다.
+
+export const SLOTS = 48;
+export const DAY_START_MIN = 5 * 60;
+export const DAY_NAMES = ['월', '화', '수', '목', '금', '토', '일'];
+
+const DAY_MS = 86400000;
+const MIN_MS = 60000;
+
+export function pad(n) {
+  return String(n).padStart(2, '0');
+}
+
+export function slotToMinutes(slot) {
+  return DAY_START_MIN + slot * 30;
+}
+
+export function slotLabel(slot) {
+  const m = slotToMinutes(slot) % 1440;
+  return `${pad(Math.floor(m / 60))}:${pad(m % 60)}`;
+}
+
+export function keyToUTC(key) {
+  const [y, m, d] = key.split('-').map(Number);
+  return Date.UTC(y, m - 1, d);
+}
+
+export function dateKeyFromUTC(ms) {
+  const dt = new Date(ms);
+  return `${dt.getUTCFullYear()}-${pad(dt.getUTCMonth() + 1)}-${pad(dt.getUTCDate())}`;
+}
+
+export function addDays(key, n) {
+  return dateKeyFromUTC(keyToUTC(key) + n * DAY_MS);
+}
+
+// 0 = 월요일 ... 6 = 일요일
+export function weekdayIndex(key) {
+  const w = new Date(keyToUTC(key)).getUTCDay();
+  return (w + 6) % 7;
+}
+
+// b - a (일 수)
+export function diffDays(a, b) {
+  return Math.round((keyToUTC(b) - keyToUTC(a)) / DAY_MS);
+}
+
+export function weekStartOf(key) {
+  return addDays(key, -weekdayIndex(key));
+}
+
+// 주어진 시간대의 현재 벽시계 시각
+export function wallNow(timeZone, date = new Date()) {
+  let parts;
+  try {
+    parts = new Intl.DateTimeFormat('en-US', {
+      timeZone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hourCycle: 'h23',
+    }).formatToParts(date);
+  } catch {
+    return wallNow('Asia/Seoul', date);
+  }
+  const g = (t) => Number(parts.find((p) => p.type === t).value);
+  return Date.UTC(g('year'), g('month') - 1, g('day'), g('hour') % 24, g('minute'), g('second'));
+}
+
+// 플래너 날짜 + 칸 → 벽시계 시각
+export function slotWall(dateKey, slot) {
+  return keyToUTC(dateKey) + slotToMinutes(slot) * MIN_MS;
+}
+
+// 벽시계 시각 → 플래너 날짜 (05:00 이전은 전날)
+export function plannerDateOfWall(wall) {
+  return dateKeyFromUTC(wall - DAY_START_MIN * MIN_MS);
+}
+
+// 벽시계 시각 → 그 플래너 날짜에서 몇 번째 칸인지 (소수 포함)
+export function slotPositionOfWall(wall) {
+  const date = plannerDateOfWall(wall);
+  return (wall - slotWall(date, 0)) / (30 * MIN_MS);
+}
+
+export function fixedOccursOn(fb, dateKey) {
+  if (!fb.days || !fb.days.includes(weekdayIndex(dateKey))) return false;
+  if (fb.startDate && dateKey < fb.startDate) return false;
+  if (fb.endDate && dateKey > fb.endDate) return false;
+  if ((fb.exceptions || []).includes(dateKey)) return false;
+  return true;
+}
+
+// 특정 플래너 날짜에 표시될 모든 항목 (고정 블록 + 할 일 블록)
+export function itemsOnDate(data, dateKey) {
+  const items = [];
+  for (const fb of data.fixedBlocks || []) {
+    if (!fixedOccursOn(fb, dateKey)) continue;
+    items.push({
+      kind: 'fixed',
+      id: fb.id,
+      uid: `f:${fb.id}:${dateKey}`,
+      date: dateKey,
+      start: fb.start,
+      end: fb.end,
+      title: fb.title,
+      notifyBefore: fb.notifyBefore ?? null,
+    });
+  }
+  const tasks = {};
+  for (const t of data.tasks || []) tasks[t.id] = t;
+  for (const b of data.blocks || []) {
+    if (b.date !== dateKey) continue;
+    const task = tasks[b.taskId];
+    if (!task) continue;
+    items.push({
+      kind: 'block',
+      id: b.id,
+      uid: `b:${b.id}`,
+      date: dateKey,
+      start: b.start,
+      end: b.end,
+      title: task.title,
+      taskId: task.id,
+      status: b.status || null,
+      notifyBefore: b.notifyBefore ?? null,
+    });
+  }
+  return items;
+}
+
+function timeToMinutes(str, fallback) {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(str || '');
+  if (!m) return fallback;
+  return Number(m[1]) * 60 + Number(m[2]);
+}
+
+// (fromWall, toWall] 사이에 보내야 하는 알림 목록
+export function dueNotifications(data, fromWall, toWall) {
+  const s = (data.settings && data.settings.notify) || {};
+  const out = [];
+  const inWindow = (t) => t > fromWall && t <= toWall;
+
+  // 1) 블록 시작 전 알림
+  if (s.blocks !== false) {
+    const today = plannerDateOfWall(toWall);
+    for (const dk of [addDays(today, -1), today, addDays(today, 1)]) {
+      for (const it of itemsOnDate(data, dk)) {
+        const before = it.notifyBefore;
+        if (before == null || before < 0) continue;
+        if (it.kind === 'block' && it.status === 'done') continue;
+        const t = slotWall(dk, it.start) - before * MIN_MS;
+        if (!inWindow(t)) continue;
+        const range = `${slotLabel(it.start)}~${slotLabel(it.end)}`;
+        out.push({
+          key: `${it.uid}:${before}`,
+          title: it.title,
+          body: before > 0 ? `${before}분 뒤에 시작한다. (${range})` : `지금 시작한다. (${range})`,
+        });
+      }
+    }
+  }
+
+  // 달력 기준 오늘 (마감일과 아침 알림은 달력 날짜 기준)
+  const calToday = dateKeyFromUTC(toWall);
+  const pendingTasks = (data.tasks || []).filter((t) => !t.done);
+
+  // 2) 마감 전날 알림
+  if (s.deadline !== false) {
+    const t = keyToUTC(calToday) + timeToMinutes(s.deadlineTime, 21 * 60) * MIN_MS;
+    if (inWindow(t)) {
+      const tomorrow = addDays(calToday, 1);
+      const due = pendingTasks.filter((x) => x.deadline === tomorrow);
+      if (due.length) {
+        out.push({
+          key: `d:${calToday}`,
+          title: `내일 마감인 할 일 ${due.length}개`,
+          body: due.map((x) => x.title).join(', '),
+        });
+      }
+    }
+  }
+
+  // 3) 아침 요약 알림
+  if (s.morning !== false) {
+    const t = keyToUTC(calToday) + timeToMinutes(s.morningTime, 7 * 60) * MIN_MS;
+    if (inWindow(t)) {
+      const items = itemsOnDate(data, plannerDateOfWall(t));
+      const blocks = items.filter((x) => x.kind === 'block').length;
+      const fixed = items.filter((x) => x.kind === 'fixed').length;
+      const dueToday = pendingTasks.filter((x) => x.deadline === calToday).length;
+      if (blocks || fixed || dueToday) {
+        const parts = [];
+        if (blocks) parts.push(`할 일 ${blocks}개`);
+        if (fixed) parts.push(`고정 일정 ${fixed}개`);
+        let body = `오늘은 ${parts.join(', ') || '배치된 일정이 없'}${parts.length ? '가 있다.' : '다.'}`;
+        if (dueToday) body += ` 오늘 마감인 할 일이 ${dueToday}개 있다.`;
+        out.push({ key: `m:${calToday}`, title: '오늘의 계획', body });
+      }
+    }
+  }
+
+  return out;
+}
