@@ -1,4 +1,6 @@
-import { supabase, VAPID_PUBLIC_KEY } from './supabase.js';
+import { doc, setDoc, deleteDoc, serverTimestamp } from 'firebase/firestore';
+import { getMessaging, getToken, deleteToken, isSupported } from 'firebase/messaging';
+import { app, db, VAPID_KEY } from './firebase.js';
 import { dueNotifications, nowWall } from './data.js';
 
 export function isIOS() {
@@ -21,20 +23,19 @@ export function permission() {
   return 'Notification' in window ? Notification.permission : 'unsupported';
 }
 
+const BASE = import.meta.env.BASE_URL;
+export const ICON = `${BASE}icon-192.png`;
+
 export async function registerServiceWorker() {
   if (!('serviceWorker' in navigator)) return null;
   try {
-    return await navigator.serviceWorker.register('/sw.js');
+    return await navigator.serviceWorker.register(`${BASE}sw.js`, { scope: BASE });
   } catch {
     return null;
   }
 }
 
-function urlBase64ToUint8Array(base64) {
-  const padding = '='.repeat((4 - (base64.length % 4)) % 4);
-  const raw = atob((base64 + padding).replace(/-/g, '+').replace(/_/g, '/'));
-  return Uint8Array.from([...raw].map((c) => c.charCodeAt(0)));
-}
+const TOKEN_KEY = 'sp:fcmToken';
 
 const SERVER_FLAG = 'sp:serverPush';
 
@@ -54,23 +55,20 @@ export async function enableNotifications(userId) {
   if (result !== 'granted') {
     return { ok: false, message: '알림 권한이 거부되었다. 브라우저 설정에서 허용해야 한다.' };
   }
-  if (supabase && userId && VAPID_PUBLIC_KEY && 'PushManager' in window) {
+  if (app && db && userId && VAPID_KEY && (await isSupported().catch(() => false))) {
     try {
-      const reg = await navigator.serviceWorker.ready;
-      let sub = await reg.pushManager.getSubscription();
-      if (!sub) {
-        sub = await reg.pushManager.subscribe({
-          userVisibleOnly: true,
-          applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY),
-        });
-      }
-      const json = sub.toJSON();
-      const { error } = await supabase
-        .from('push_subscriptions')
-        .upsert({ endpoint: json.endpoint, user_id: userId, subscription: json });
-      if (error) throw error;
+      const reg = (await registerServiceWorker()) || (await navigator.serviceWorker.ready);
+      const token = await getToken(getMessaging(app), { vapidKey: VAPID_KEY, serviceWorkerRegistration: reg });
+      if (!token) throw new Error('no token');
+      await setDoc(doc(db, 'pushTokens', token), {
+        uid: userId,
+        token,
+        userAgent: navigator.userAgent.slice(0, 200),
+        createdAt: serverTimestamp(),
+      });
+      localStorage.setItem(TOKEN_KEY, token);
       localStorage.setItem(SERVER_FLAG, '1');
-      return { ok: true, message: '알림이 켜졌다. 사이트를 닫아도 알림이 온다.' };
+      return { ok: true, message: '알림이 켜졌다. 사이트를 닫아도 알림이 온다. (최대 몇 분 늦게 올 수 있다)' };
     } catch {
       localStorage.removeItem(SERVER_FLAG);
       return { ok: true, message: '알림이 켜졌다. 다만 서버 알림 등록에 실패해서 사이트가 열려 있을 때만 알림이 온다.' };
@@ -82,13 +80,11 @@ export async function enableNotifications(userId) {
 
 export async function disableNotifications() {
   localStorage.removeItem(SERVER_FLAG);
+  const token = localStorage.getItem(TOKEN_KEY);
+  localStorage.removeItem(TOKEN_KEY);
   try {
-    const reg = await navigator.serviceWorker.getRegistration();
-    const sub = reg && (await reg.pushManager.getSubscription());
-    if (sub) {
-      if (supabase) await supabase.from('push_subscriptions').delete().eq('endpoint', sub.endpoint);
-      await sub.unsubscribe();
-    }
+    if (db && token) await deleteDoc(doc(db, 'pushTokens', token));
+    if (app) await deleteToken(getMessaging(app));
   } catch {
     // 무시
   }
@@ -96,9 +92,9 @@ export async function disableNotifications() {
 
 export async function showNotification(title, body, tag) {
   try {
-    const reg = await navigator.serviceWorker.getRegistration();
+    const reg = await navigator.serviceWorker.getRegistration(BASE);
     if (reg) {
-      await reg.showNotification(title, { body, tag, icon: '/icon-192.png', badge: '/icon-192.png' });
+      await reg.showNotification(title, { body, tag, icon: ICON, badge: ICON });
       return;
     }
   } catch {

@@ -1,5 +1,5 @@
 // 시간 계산과 알림 계산을 담당하는 공용 모듈.
-// 브라우저(React 앱)와 Supabase Edge Function(Deno) 양쪽에서 그대로 import 한다.
+// 브라우저(React 앱)와 알림 서버 스크립트(notifier, GitHub Actions) 양쪽에서 그대로 import 한다.
 // 그래서 외부 라이브러리를 쓰지 않는 순수 JS로만 작성한다.
 //
 // 용어

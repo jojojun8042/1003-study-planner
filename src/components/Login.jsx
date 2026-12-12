@@ -1,19 +1,43 @@
-import { useState } from 'react';
-import { supabase } from '../lib/supabase.js';
+import { useEffect, useState } from 'react';
+import { GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult } from 'firebase/auth';
+import { auth } from '../lib/firebase.js';
+
+const FALLBACK_CODES = ['auth/popup-blocked', 'auth/operation-not-supported-in-this-environment', 'auth/cancelled-popup-request'];
+
+function messageFor(code) {
+  if (code === 'auth/unauthorized-domain') return '이 주소가 Firebase 승인된 도메인에 없다. Firebase 콘솔에서 도메인을 추가해야 한다.';
+  if (code === 'auth/popup-closed-by-user') return '로그인 창이 닫혔다. 다시 시도하면 된다.';
+  if (code === 'auth/network-request-failed') return '인터넷 연결을 확인해야 한다.';
+  return '로그인하지 못했다. 잠시 뒤 다시 시도해야 한다.';
+}
 
 export default function Login() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
+  // 다른 방식(페이지 이동)으로 로그인했다가 돌아온 경우의 오류 표시
+  useEffect(() => {
+    getRedirectResult(auth).catch((e) => setError(messageFor(e.code)));
+  }, []);
+
   async function google() {
     setBusy(true);
     setError('');
-    const { error: e } = await supabase.auth.signInWithOAuth({
-      provider: 'google',
-      options: { redirectTo: window.location.origin },
-    });
-    if (e) {
-      setError('로그인을 시작하지 못했다. 잠시 뒤 다시 시도해야 한다.');
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: 'select_account' });
+    try {
+      await signInWithPopup(auth, provider);
+    } catch (e) {
+      if (FALLBACK_CODES.includes(e.code)) {
+        try {
+          await signInWithRedirect(auth, provider);
+          return;
+        } catch (e2) {
+          setError(messageFor(e2.code));
+        }
+      } else {
+        setError(messageFor(e.code));
+      }
       setBusy(false);
     }
   }
@@ -33,7 +57,7 @@ export default function Login() {
             <path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z" />
             <path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z" />
           </svg>
-          {busy ? '이동 중' : '구글 계정으로 로그인'}
+          {busy ? '로그인 중' : '구글 계정으로 로그인'}
         </button>
         {error && <p className="error">{error}</p>}
       </div>

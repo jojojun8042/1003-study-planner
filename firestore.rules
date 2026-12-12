@@ -1,0 +1,22 @@
+rules_version = '2';
+
+// Firebase 콘솔 > Firestore Database > 규칙 탭에 이 내용을 붙여넣고 "게시"를 누른다.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 플래너 데이터: 본인 것만 읽고 쓸 수 있다
+    match /planners/{uid} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+
+    // 알림을 받을 기기 정보: 본인 것만 등록하고 지울 수 있다
+    match /pushTokens/{token} {
+      allow create, update: if request.auth != null && request.resource.data.uid == request.auth.uid;
+      allow read, delete: if request.auth != null && resource.data.uid == request.auth.uid;
+    }
+
+    // 그 밖의 문서(알림 발송 기록 등)는 알림 스크립트만 쓴다
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

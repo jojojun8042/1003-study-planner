@@ -1,5 +1,7 @@
 // 서비스 워커: 오프라인 캐시와 푸시 알림을 담당한다
-const CACHE = 'study-planner-v1';
+const CACHE = 'study-planner-v2';
+const SCOPE = self.registration.scope; // 예: https://아이디.github.io/1003-study-planner/
+const ICON = new URL('icon-192.png', SCOPE).href;
 
 self.addEventListener('install', () => {
   self.skipWaiting();
@@ -32,33 +34,35 @@ self.addEventListener('fetch', (event) => {
       .catch(() =>
         caches
           .match(req)
-          .then((r) => r || (req.mode === 'navigate' ? caches.match('/') : undefined))
+          .then((r) => r || (req.mode === 'navigate' ? caches.match(SCOPE) : undefined))
           .then((r) => r || Response.error()),
       ),
   );
 });
 
 self.addEventListener('push', (event) => {
-  let d = {};
+  // Firebase Cloud Messaging 데이터 메시지는 { data: { title, body, tag } } 형태로 온다
+  let raw = {};
   try {
-    d = event.data ? event.data.json() : {};
+    raw = event.data ? event.data.json() : {};
   } catch {
-    d = { body: event.data ? event.data.text() : '' };
+    raw = { body: event.data ? event.data.text() : '' };
   }
+  const d = raw.data || raw.notification || raw;
   event.waitUntil(
     self.registration.showNotification(d.title || '공부 플래너', {
       body: d.body || '',
       tag: d.tag,
-      icon: '/icon-192.png',
-      badge: '/icon-192.png',
-      data: { url: d.url || '/' },
+      icon: ICON,
+      badge: ICON,
+      data: { url: d.url || SCOPE },
     }),
   );
 });
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const url = (event.notification.data && event.notification.data.url) || '/';
+  const url = (event.notification.data && event.notification.data.url) || SCOPE;
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
       for (const c of list) {

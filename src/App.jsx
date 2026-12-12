@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { supabase, isCloud } from './lib/supabase.js';
+import { onAuthStateChanged } from 'firebase/auth';
+import { auth, isCloud } from './lib/firebase.js';
 import { usePlanner } from './lib/usePlanner.js';
 import {
   DAY_NAMES,
@@ -31,10 +32,8 @@ export default function App() {
   const [session, setSession] = useState(isCloud ? undefined : null);
 
   useEffect(() => {
-    if (!supabase) return;
-    supabase.auth.getSession().then(({ data }) => setSession(data.session));
-    const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => setSession(s));
-    return () => sub.subscription.unsubscribe();
+    if (!auth) return;
+    return onAuthStateChanged(auth, (user) => setSession(user ? { user } : null));
   }, []);
 
   useEffect(() => {
@@ -44,7 +43,7 @@ export default function App() {
   if (isCloud && session === undefined) return <div className="loading">불러오는 중이다</div>;
   if (isCloud && !session) return <Login />;
 
-  const userId = session ? session.user.id : null;
+  const userId = session ? session.user.uid : null;
   return <Planner key={userId || 'local'} userId={userId} email={session ? session.user.email : ''} />;
 }
 

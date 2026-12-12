@@ -12,7 +12,8 @@ import {
   showNotification,
   serverPushActive,
 } from '../lib/push.js';
-import { supabase, isCloud } from '../lib/supabase.js';
+import { signOut } from 'firebase/auth';
+import { auth, isCloud } from '../lib/firebase.js';
 
 export default function Settings({ data, update, userId, email, onClose, toast, onTutorial, installPrompt, onInstalled }) {
   const n = data.settings.notify;
@@ -179,11 +180,11 @@ export default function Settings({ data, update, userId, email, onClose, toast, 
         {isCloud ? (
           <div className="set-row">
             <span>{email} 계정으로 로그인했다.</span>
-            <button className="btn" onClick={() => supabase.auth.signOut()}>로그아웃</button>
+            <button className="btn" onClick={() => signOut(auth)}>로그아웃</button>
           </div>
         ) : (
           <p className="muted">
-            로컬 모드로 실행 중이다. 데이터가 이 브라우저에만 저장된다. Supabase를 연결하면 구글 로그인과 기기 간 동기화가 켜진다.
+            로컬 모드로 실행 중이다. 데이터가 이 브라우저에만 저장된다. Firebase를 연결하면 구글 로그인과 기기 간 동기화가 켜진다.
           </p>
         )}
       </section>

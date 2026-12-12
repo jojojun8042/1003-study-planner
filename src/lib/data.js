@@ -6,9 +6,9 @@ import {
   addDays,
   weekdayIndex,
   DAY_NAMES,
-} from '../../supabase/functions/_shared/schedule.js';
+} from '../shared/schedule.js';
 
-export * from '../../supabase/functions/_shared/schedule.js';
+export * from '../shared/schedule.js';
 
 export const FIXED_COLOR = '#9aa0a6';
 export const NO_SUBJECT_COLOR = '#4f6d8a';
