@@ -1465,3 +1465,6 @@ h1, h2, h3, p { margin: 0; }
 @media (max-width: 760px) {
   .part-row .subj-val, .subj-row.compact .subj-val { grid-column: auto; }
 }
+
+/* 아래 문구는 누르면 바로 닫힌다 */
+.toast { pointer-events: auto; cursor: pointer; user-select: none; -webkit-user-select: none; }

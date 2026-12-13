@@ -38,6 +38,7 @@ import { deadlineError, pushLaterBlocks, fixedOccupancy, durationLabel, complete
 import { addAcademyTasks, academyToastText } from './lib/academy.js';
 import { AcademyPrompt, CarryOverPrompt, carryOverCandidates } from './components/Prompts.jsx';
 import NowCard from './components/NowCard.jsx';
+import { startBackGuard, setExitHint, setBackBlocker } from './lib/back.js';
 import { FocusScreen, MiniBar, TimerEndSheet, useBreakAlert } from './components/Timer.jsx';
 import { startTimer, pauseTimer, resumeTimer, stopTimer, timerTotals, shortClock } from './lib/timer.js';
 import StatsModal from './components/StatsModal.jsx';
@@ -243,6 +244,15 @@ function Planner({ userId, email }) {
   }, []);
 
   useBreakAlert(data, toast);
+
+  // 폰의 뒤로 가기: 한 번 더 눌러야 앱에서 나간다
+  useEffect(() => {
+    startBackGuard();
+    setExitHint(() => toast('한 번 더 누르면 앱에서 나가요.'));
+  }, [toast]);
+  useEffect(() => {
+    setBackBlocker(tour ? () => toast('튜토리얼 중에는 앱에서 나가지 않아요. 나가려면 먼저 튜토리얼을 끝내 주세요.') : null);
+  }, [tour, toast]);
 
   // 타이머가 도는 동안 탭 제목에 시간을 보여 준다
   const timerOn = !!(data && data.timer);
@@ -879,12 +889,18 @@ function Planner({ userId, email }) {
         aria-live="polite"
       >
         {toasts.map((t) => (
-          <div key={t.id} className={'toast ' + t.type + (t.action ? ' has-action' : '')}>
+          <div
+            key={t.id}
+            className={'toast ' + t.type + (t.action ? ' has-action' : '')}
+            onClick={() => setToasts((list) => list.filter((x) => x.id !== t.id))}
+            title="눌러서 닫기"
+          >
             {t.text}
             {t.action && (
               <button
                 className="toast-btn"
-                onClick={() => {
+                onClick={(e) => {
+                  e.stopPropagation();
                   t.action.onClick();
                   setToasts((list) => list.filter((x) => x.id !== t.id));
                 }}

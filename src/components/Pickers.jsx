@@ -1,3 +1,4 @@
+import { useBackClose } from '../lib/back.js';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { SLOTS, DAY_NAMES, weekdayIndex, addDays, todayKey } from '../lib/data.js';
@@ -10,6 +11,7 @@ const isMobileView = () => window.matchMedia('(max-width: 760px)').matches;
 // ---------------------------------------------------------------
 export function PickerSheet({ open, onClose, title, anchor, children, footer, wide }) {
   const [pos, setPos] = useState(null);
+  useBackClose(!!open, onClose);
   const mobile = isMobileView();
 
   useLayoutEffect(() => {

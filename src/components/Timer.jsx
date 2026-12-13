@@ -4,6 +4,7 @@ import { STATUS, slotLabel, subjectColor, plannerDate } from '../lib/data.js';
 import { timerTotals, studiedOn, clock, shortClock } from '../lib/timer.js';
 import { durationLabel } from '../lib/blocks.js';
 import { permission, showNotification } from '../lib/push.js';
+import { useBackClose } from '../lib/back.js';
 
 // 1초마다 다시 그리기 (타이머가 돌 때만)
 export function useTick(active, ms = 1000) {
@@ -147,6 +148,7 @@ export function FocusScreen({ data, onMin, onPause, onResume, onStop }) {
   const info = timerInfo(data);
   const now = useTick(true);
   const breakMin = (data.settings.timer && data.settings.timer.breakMin) || 10;
+  useBackClose(true, onMin);
 
   // 화면이 꺼지지 않게 (지원하는 브라우저에서만)
   useEffect(() => {

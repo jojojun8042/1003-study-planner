@@ -1,8 +1,10 @@
+import { useBackClose } from '../lib/back.js';
 import { useEffect, useRef, useState } from 'react';
 
 // 폰에서는 아래에서 올라오는 창(바텀 시트)으로 보인다.
 // 윗부분(손잡이, 제목 줄)을 아래로 끌어내리면 닫히고, 조금만 내리면 다시 올라간다.
 export default function Modal({ title, onClose, children, footer, wide, notes }) {
+  useBackClose(true, onClose);
   const [dy, setDy] = useState(0);
   const [closing, setClosing] = useState(false);
   const [dragging, setDragging] = useState(false);

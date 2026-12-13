@@ -332,7 +332,7 @@ export default function Tutorial({ data, isMobile, modal, timerView, userId, onD
       if (!guardOn.current || !step.sel) return;
       const t = e.target;
       if (!(t instanceof Element)) return;
-      if (t.closest('.tour-card, .psheet-back, .psheet, .tour-dock')) return;
+      if (t.closest('.tour-card, .psheet-back, .psheet, .tour-dock, .toast')) return;
       const els = findTargets(step.sel);
       if (!els.length) return;
       if (els.some((el) => el.contains(t))) return;
