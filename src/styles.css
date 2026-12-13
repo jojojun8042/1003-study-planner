@@ -653,7 +653,7 @@ h1, h2, h3, p { margin: 0; }
   cursor: pointer;
 }
 .fab svg { width: 24px; height: 24px; }
-.is-mobile .toasts { bottom: calc(140px + env(safe-area-inset-bottom)); }
+.is-mobile .toasts { bottom: calc(70px + env(safe-area-inset-bottom)); }
 
 @media (max-width: 1100px) and (min-width: 761px) {
   .panel { width: 280px; }
@@ -777,7 +777,6 @@ h1, h2, h3, p { margin: 0; }
 .mgr-row.dragging { opacity: 0.6; background: var(--accent-soft); border-radius: 8px; }
 
 /* 입력창이 열려 있으면 알림을 위쪽에 띄워 버튼을 가리지 않게 */
-.toasts.at-top, .is-mobile .toasts.at-top { top: 14px; bottom: auto; }
 .toasts { z-index: 120; }
 .tour-dock.ok { background: #17794a; }
 .tour-dock.mobile .tour-dock-step { overflow: hidden; text-overflow: ellipsis; }
@@ -878,3 +877,206 @@ h1, h2, h3, p { margin: 0; }
   .sheet-handle { display: block; width: 40px; height: 5px; border-radius: 3px; background: #d3d6dc; margin: 8px auto 0; }
   .modal-head { padding-top: 8px; }
 }
+
+/* ---------- 고르는 버튼, 목록, 휠, 달력 ---------- */
+.pick-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  font-size: 15px;
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 0.12s, box-shadow 0.12s;
+}
+.pick-btn:hover { border-color: #cfd3da; }
+.pick-btn:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.pick-btn.small { height: 32px; font-size: 13px; padding: 0 10px; border-radius: 8px; flex: 1; }
+.pick-val { display: flex; align-items: center; gap: 8px; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.pick-val.placeholder { color: var(--muted); }
+.pick-btn .chev { flex: none; color: var(--muted); }
+.inline-add .pick-btn { flex: 1; }
+
+.psheet-back { position: fixed; inset: 0; z-index: 140; }
+.psheet-back.mobile { background: rgba(17, 22, 33, 0.38); display: flex; align-items: flex-end; animation: fade 0.15s ease; }
+.psheet {
+  position: fixed;
+  background: var(--surface);
+  border-radius: 14px;
+  box-shadow: 0 14px 40px rgba(18, 24, 40, 0.22), 0 0 0 1px rgba(18, 24, 40, 0.06);
+  display: flex;
+  flex-direction: column;
+  max-height: min(440px, calc(100vh - 24px));
+  overflow: hidden;
+  animation: pop 0.14s ease;
+}
+.psheet.mobile {
+  position: relative;
+  width: 100%;
+  border-radius: 20px 20px 0 0;
+  max-height: 78vh;
+  padding-bottom: env(safe-area-inset-bottom);
+  animation: rise 0.2s ease;
+}
+@keyframes pop { from { opacity: 0; transform: translateY(-4px) scale(0.98); } }
+.psheet-head { font-size: 15px; font-weight: 700; padding: 14px 18px 6px; }
+.psheet-body { overflow: auto; padding: 6px 10px 10px; }
+.psheet-foot { padding: 8px 14px 14px; }
+.psheet-foot .wide-btn { margin-top: 0; }
+.row-btns.stretch > .btn { flex: 1; }
+
+.opt-list { display: flex; flex-direction: column; gap: 4px; }
+.opt {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  padding: 8px 12px;
+  border: 1.5px solid transparent;
+  border-radius: 12px;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+  font-size: 15px;
+  transition: background 0.1s;
+}
+.opt:hover { background: #f4f6fa; }
+.opt.on { background: var(--accent-soft); border-color: #b9c6f4; }
+.opt .dot { width: 12px; height: 12px; }
+.opt-text { flex: 1; display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.opt-label { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.opt-sub { font-size: 12.5px; color: var(--muted); }
+.opt-check {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: #fff;
+}
+.opt.on .opt-check { background: var(--accent); }
+.psheet.mobile .opt { min-height: 54px; font-size: 16px; }
+
+/* 휠 */
+.wheels {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 8px;
+}
+.wheels::before {
+  content: '';
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  top: 50%;
+  height: 44px;
+  margin-top: -22px;
+  border-radius: 12px;
+  background: #f1f3f7;
+  pointer-events: none;
+}
+.wheel { position: relative; flex: 1; max-width: 110px; }
+.wheel-scroll {
+  height: 220px;
+  overflow-y: auto;
+  scroll-snap-type: y mandatory;
+  scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 30%, #000 70%, transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 30%, #000 70%, transparent 100%);
+  overscroll-behavior: contain;
+}
+.wheel-scroll::-webkit-scrollbar { display: none; }
+.wheel-pad { height: 88px; }
+.wheel-item {
+  height: 44px;
+  display: grid;
+  place-items: center;
+  font-size: 22px;
+  font-weight: 500;
+  color: var(--ink);
+  scroll-snap-align: center;
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+  transition: color 0.1s;
+}
+.wheel-item.on { font-weight: 750; }
+.wheel-colon { position: relative; font-size: 24px; font-weight: 700; color: var(--ink); padding-bottom: 3px; }
+
+/* 달력 */
+.cal { padding: 2px 4px 4px; }
+.cal-head { display: flex; align-items: center; justify-content: space-between; padding: 0 2px 8px; }
+.cal-title { font-weight: 750; font-size: 16px; }
+.cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+.cal-dn { font-size: 12px; color: var(--muted); text-align: center; padding: 4px 0 6px; font-weight: 600; }
+.cal-dn.sat, .cal-day.sat { color: #3b6fd8; }
+.cal-dn.sun, .cal-day.sun { color: #e0533d; }
+.cal-day {
+  aspect-ratio: 1;
+  max-height: 46px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  font-size: 15px;
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+  position: relative;
+  color: var(--ink);
+}
+.cal-day:hover { background: #f1f3f7; }
+.cal-day.out { opacity: 0.32; }
+.cal-day.today { box-shadow: inset 0 0 0 1.5px var(--accent); color: var(--accent); font-weight: 700; }
+.cal-day.mark::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 5px;
+  width: 5px;
+  height: 5px;
+  margin-left: -2.5px;
+  border-radius: 50%;
+  background: #e8b10c;
+}
+.cal-day.on { background: var(--accent); color: #fff !important; font-weight: 750; box-shadow: none; }
+
+/* 입력창 경고/안내는 아래 버튼 바로 위에 */
+.modal-notes { display: flex; flex-direction: column; gap: 6px; padding: 10px 18px 0; border-top: 1px solid var(--line); }
+.modal-notes:empty { display: none; }
+.modal-notes + .modal-foot { border-top: 0; }
+.blk.preview { opacity: 0.62; pointer-events: none; z-index: 5; outline: 2px dashed rgba(255, 255, 255, 0.95); outline-offset: -4px; box-shadow: 0 6px 16px rgba(0, 0, 0, 0.18); }
+.blk.preview.invalid-pv { background: rgba(229, 72, 77, 0.16); color: var(--danger); outline-color: var(--danger); opacity: 1; }
+
+/* 체크박스도 기본 모양 대신 */
+.check input[type='checkbox'] {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 22px;
+  height: 22px;
+  flex: none;
+  border-radius: 7px;
+  border: 1.6px solid #c3c8d0;
+  background: var(--surface);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background 0.12s, border-color 0.12s;
+}
+.check input[type='checkbox']:checked {
+  background: var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 14 14'%3E%3Cpath d='M3 7.3l2.6 2.6L11 4.4' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 14px no-repeat;
+  border-color: var(--accent);
+}
+.check input[type='checkbox']:focus-visible { box-shadow: 0 0 0 3px var(--accent-soft); outline: none; }
+.ai-item input[type='checkbox'] { appearance: none; -webkit-appearance: none; width: 20px; height: 20px; border-radius: 6px; border: 1.6px solid #c3c8d0; flex: none; }
+.ai-item input[type='checkbox']:checked { background: var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 14 14'%3E%3Cpath d='M3 7.3l2.6 2.6L11 4.4' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 13px no-repeat; border-color: var(--accent); }

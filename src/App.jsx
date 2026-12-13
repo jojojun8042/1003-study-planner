@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
 import { auth, isCloud } from './lib/firebase.js';
 import { usePlanner } from './lib/usePlanner.js';
@@ -31,7 +31,8 @@ import {
   isStandalone,
 } from './lib/push.js';
 import { startUpdateWatcher, consumeUpdatedFlag } from './lib/update.js';
-import { deadlineError, nearestFreeStart, splitAroundFixed, pushLaterBlocks, fixedOccupancy, durationLabel } from './lib/blocks.js';
+import { taskDrag, swallowNextClick } from './lib/dnd.js';
+import { deadlineError, pushLaterBlocks, fixedOccupancy, durationLabel } from './lib/blocks.js';
 import Timetable from './components/Timetable.jsx';
 import BlockForm from './components/BlockForm.jsx';
 import TaskForm from './components/TaskForm.jsx';
@@ -110,6 +111,7 @@ function Planner({ userId, email }) {
   const [slide, setSlide] = useState(null);
   const [carry, setCarry] = useState(null);
   const [flashIds, setFlashIds] = useState([]);
+  const [toastBottom, setToastBottom] = useState(null);
   const ttRef = useRef(null);
   const carryRef = useRef(null);
   const [notifyBanner, setNotifyBanner] = useState(
@@ -125,6 +127,18 @@ function Planner({ userId, email }) {
     const ms = action ? 6500 : type === 'warn' ? 4200 : 2600;
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), ms);
   }, []);
+
+  // 알림 메시지 위치: 화면 아래쪽. 입력창이 열려 있으면 그 창의 버튼(과 경고 문구) 바로 위
+  useLayoutEffect(() => {
+    if (!modal) {
+      setToastBottom(null);
+      return;
+    }
+    const notes = document.querySelector('.modal-notes');
+    const el = notes && notes.childElementCount ? notes : document.querySelector('.modal-foot');
+    if (!el) return setToastBottom(null);
+    setToastBottom(Math.max(16, window.innerHeight - el.getBoundingClientRect().top + 10));
+  }, [modal, toasts]);
 
   // 새 버전 자동 업데이트 (입력창, 튜토리얼, 끌기 중이 아닐 때만 새로고침)
   const busyRef = useRef(false);
@@ -253,28 +267,13 @@ function Planner({ userId, email }) {
 
   function changeItem(item, { date, start, end }) {
     const prev = { blocks: data.blocks, fixedBlocks: data.fixedBlocks };
-    let note = '';
+    const note = '';
     if (item.kind === 'block') {
       const task = data.tasks.find((t) => t.id === item.taskId);
       const err = deadlineError(task, date);
       if (err) {
         toast(err, 'warn');
         return;
-      }
-      // 고정 일정 위에 놓으면 가장 가까운 빈 시간으로 붙인다
-      const occ = fixedOccupancy(data, date);
-      let hit = false;
-      for (let i = start; i < end; i++) if (occ[i]) hit = true;
-      if (hit) {
-        const len = end - start;
-        const s2 = nearestFreeStart(data, date, start, len);
-        let ok = s2 + len <= SLOTS;
-        for (let i = s2; i < s2 + len && ok; i++) if (occ[i]) ok = false;
-        if (ok) {
-          start = s2;
-          end = s2 + len;
-          note = '고정 일정과 겹쳐서 가장 가까운 빈 시간으로 옮겼어요.';
-        }
       }
     }
     const others = itemsOnDate(data, date);
@@ -300,7 +299,7 @@ function Planner({ userId, email }) {
   }
 
   // 할 일을 시간표에 놓기 (끌어다 놓기, 목록에서 들고 오기)
-  // - 필요한 시간만큼, 고정 일정은 피해서 나눠 넣는다
+  // - 필요한 시간 길이로 놓은 자리에 그대로 넣는다 (고정 일정 위면 나란히 표시)
   // - 그날 뒤쪽 할 일과 겹치면 뒤 일정을 모두 뒤로 민다
   function dropTask(taskId, date, slot) {
     const task = data.tasks.find((t) => t.id === taskId);
@@ -310,38 +309,31 @@ function Planner({ userId, email }) {
       return;
     }
     const len = (task && task.duration) || 1;
-    const start = nearestFreeStart(data, date, Math.min(slot, SLOTS - 1), len);
-    const plan = splitAroundFixed(data, date, start, len);
-    if (!plan.segments.length) {
-      toast('그날은 고정 일정 때문에 넣을 자리가 없어요.', 'warn');
-      return;
-    }
+    const start = Math.max(0, Math.min(slot, SLOTS - len));
     const prev = { blocks: data.blocks, fixedBlocks: data.fixedBlocks };
-    const ids = plan.segments.map(() => uid());
+    const id = uid();
+    const onFixed = fixedOccupancy(data, date).slice(start, start + len).some(Boolean);
     let pushed = { moved: 0, overflow: 0 };
     update((d) => {
-      plan.segments.forEach((seg, i) => {
-        d.blocks.push({
-          id: ids[i],
-          taskId,
-          date,
-          start: seg.start,
-          end: seg.end,
-          status: null,
-          notifyBefore: d.settings.notify.defaultBefore ?? null,
-        });
+      d.blocks.push({
+        id,
+        taskId,
+        date,
+        start,
+        end: start + len,
+        status: null,
+        notifyBefore: d.settings.notify.defaultBefore ?? null,
       });
-      pushed = pushLaterBlocks(d, date, ids);
+      pushed = pushLaterBlocks(d, date, [id]);
     });
     if (navigator.vibrate) navigator.vibrate(12);
-    flash(ids);
-    let msg = `${josa(task ? task.title : '할 일', '를', '을')} ${slotLabel(plan.segments[0].start)}에 넣었어요.`;
-    if (plan.segments.length > 1) msg = `고정 일정을 피해서 ${plan.segments.length}개로 나눠 넣었어요.`;
+    flash([id]);
+    let msg = `${josa(task ? task.title : '할 일', '를', '을')} ${slotLabel(start)}~${slotLabel(start + len)}에 넣었어요.`;
+    if (onFixed) msg += ' 고정 일정과 나란히 표시돼요.';
     if (pushed.moved) msg += ` 뒤 일정 ${pushed.moved}개를 뒤로 밀었어요.`;
     if (pushed.overflow) msg += ` ${pushed.overflow}개는 하루 안에 다 못 밀어서 겹쳐 있어요.`;
-    if (plan.leftover) msg += ` 하루가 끝나서 ${durationLabel(plan.leftover)}은 못 넣었어요.`;
-    if (isPastSlot(date, plan.segments[0].start)) msg += ' 지난 시간이에요.';
-    toast(msg, pushed.overflow || plan.leftover ? 'warn' : 'info', undoAction(prev));
+    if (isPastSlot(date, start)) msg += ' 지난 시간이에요.';
+    toast(msg, pushed.overflow ? 'warn' : 'info', undoAction(prev));
   }
 
   function placeTask(taskId) {
@@ -403,6 +395,7 @@ function Planner({ userId, email }) {
     const len = task.duration || 1;
     const st = { taskId, len, pointerId: e.pointerId, x0: e.clientX, y0: e.clientY, t0: Date.now(), moved: false };
     carryRef.current = st;
+    taskDrag.carrying = true;
     if (isMobile) setTab('table');
     setCarry({ taskId, len, x: e.clientX, y: e.clientY, title: task.title });
     const blockScroll = (ev) => ev.preventDefault();
@@ -410,7 +403,7 @@ function Planner({ userId, email }) {
       if (ev.pointerId !== st.pointerId) return;
       if (Math.hypot(ev.clientX - st.x0, ev.clientY - st.y0) > 8) st.moved = true;
       setCarry((c) => c && { ...c, x: ev.clientX, y: ev.clientY });
-      if (ttRef.current) ttRef.current.autoScroll(ev.clientY);
+      if (ttRef.current) ttRef.current.edgeScroll(ev.clientY, () => setCarry((c) => c && { ...c }));
     };
     const end = (ev) => {
       if (ev.pointerId !== st.pointerId) return;
@@ -419,9 +412,12 @@ function Planner({ userId, email }) {
       window.removeEventListener('pointercancel', end);
       window.removeEventListener('touchmove', blockScroll);
       carryRef.current = null;
+      taskDrag.carrying = false;
+      if (ttRef.current) ttRef.current.edgeScroll(null);
       setCarry(null);
       if (ev.type === 'pointercancel') return;
       const quick = !st.moved && Date.now() - st.t0 < 350;
+      if (ev.pointerType === 'touch') swallowNextClick();
       if (quick) {
         placeTask(taskId);
         return;
@@ -643,9 +639,12 @@ function Planner({ userId, email }) {
           data={data}
           userId={userId}
           modalOpen={!!modal}
+          hidden={!!carry}
           isMobile={isMobile}
           onStep={(target) => {
-            if (isMobile && (target === 'timetable' || target === 'week' || target === 'add')) setTab('table');
+            if (!isMobile) return;
+            if (target === 'new-task' || target === 'carry') setTab('tasks');
+            else if (target === 'timetable' || target === 'week' || target === 'add') setTab('table');
           }}
           onDone={() => {
             setTour(false);
@@ -666,7 +665,7 @@ function Planner({ userId, email }) {
         </div>
       )}
 
-      <div className={'toasts' + (modal ? ' at-top' : '')} aria-live="polite">
+      <div className="toasts" style={toastBottom != null ? { bottom: toastBottom } : undefined} aria-live="polite">
         {toasts.map((t) => (
           <div key={t.id} className={'toast ' + t.type + (t.action ? ' has-action' : '')}>
             {t.text}

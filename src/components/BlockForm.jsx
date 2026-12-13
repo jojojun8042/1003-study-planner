@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import Modal from './Modal.jsx';
 import { Field, TimeRange, SubjectSelect, CategorySelect, Check, DurationSelect } from './Fields.jsx';
+import { Select, DateField } from './Pickers.jsx';
 import {
   DAY_NAMES,
   NOTIFY_OPTIONS,
@@ -15,6 +16,7 @@ import {
   conflictMessage,
   diffDays,
   SLOTS,
+  subjectColor,
 } from '../lib/data.js';
 import { findConflicts } from '../lib/layout.js';
 import {
@@ -332,10 +334,34 @@ export default function BlockForm({ data, update, init, onClose, toast, onReinse
     );
   }
 
+  const notes = (
+    <>
+      {kind === 'task' && f.duration && f.end - f.start !== f.duration && (
+        <p className="warn-text">
+          필요한 시간({durationLabel(f.duration)})과 블록 길이({durationLabel(f.end - f.start)})가 달라요. 그래도 저장할 수 있어요.
+        </p>
+      )}
+      {plan && plan.segments.length > 1 && (
+        <p className="plan-preview">
+          고정 일정과 겹쳐서 나눠 넣어요: {plan.segments.map((x) => `${slotLabel(x.start)}~${slotLabel(x.end)}`).join(', ')}
+        </p>
+      )}
+      {plan && plan.segments.length === 1 && plan.start !== f.start && (
+        <p className="plan-preview">고정 일정과 겹쳐서 {slotLabel(plan.segments[0].start)}~{slotLabel(plan.segments[0].end)}에 넣어요.</p>
+      )}
+      {plan && plan.leftover > 0 && <p className="warn-text">하루가 끝나서 {durationLabel(plan.leftover)}은 들어가지 않아요.</p>}
+      {kind === 'task' && today && (f.date < today || (f.date === today && f.start < Math.floor(nowSlot))) && (
+        <p className="warn-text">지난 시간이에요. 그래도 넣을 수는 있어요.</p>
+      )}
+      {error && <p className="error">{error}</p>}
+    </>
+  );
+
   return (
     <Modal
       title={title}
       onClose={onClose}
+      notes={notes}
       footer={
         <>
           <button className="btn" onClick={onClose}>취소</button>
@@ -375,14 +401,20 @@ export default function BlockForm({ data, update, init, onClose, toast, onReinse
 
       {kind === 'task' && !isEdit && openTasks.length > 0 && (
         <Field label="할 일 선택" hint="이미 있는 할 일을 고르면 그 할 일을 나눠서 넣을 수 있어요.">
-          <select value={taskChoice} onChange={(e) => chooseTask(e.target.value)}>
-            <option value="new">새 할 일</option>
-            {openTasks.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.title} ({t.deadline ? formatDate(t.deadline) + ' 마감' : '마감일 없음'})
-              </option>
-            ))}
-          </select>
+          <Select
+            title="할 일 선택"
+            value={taskChoice}
+            onChange={chooseTask}
+            options={[
+              { value: 'new', label: '새 할 일', color: null },
+              ...openTasks.map((t) => ({
+                value: t.id,
+                label: t.title,
+                color: subjectColor(data, t.subjectId),
+                sub: t.deadline ? formatDate(t.deadline) + ' 마감' : '마감일 없음',
+              })),
+            ]}
+          />
         </Field>
       )}
 
@@ -401,12 +433,8 @@ export default function BlockForm({ data, update, init, onClose, toast, onReinse
           <CategorySelect data={data} value={f.categoryId} onChange={(v) => set({ categoryId: v })} />
           <DurationSelect value={f.duration} onChange={changeDuration} hint="시작 시간을 고르면 끝 시간이 이 길이에 맞춰져요." />
           <div className="row2">
-            <Field label="날짜">
-              <input type="date" value={f.date} onChange={(e) => changeDate(e.target.value)} />
-            </Field>
-            <Field label="마감일">
-              <input type="date" value={f.deadline} onChange={(e) => set({ deadline: e.target.value })} />
-            </Field>
+            <DateField label="날짜" value={f.date} onChange={changeDate} mark={f.deadline} />
+            <DateField label="마감일" value={f.deadline} onChange={(v) => set({ deadline: v })} mark={f.date} />
           </div>
         </>
       ) : (
@@ -432,40 +460,15 @@ export default function BlockForm({ data, update, init, onClose, toast, onReinse
           <button type="button" className="btn small" onClick={nearestFree}>가장 가까운 빈 시간</button>
         </div>
       )}
-      {kind === 'task' && f.duration && f.end - f.start !== f.duration && (
-        <p className="warn-text">
-          필요한 시간({durationLabel(f.duration)})과 블록 길이({durationLabel(f.end - f.start)})가 달라요. 그래도 저장할 수 있어요.
-        </p>
-      )}
-      {plan && plan.segments.length > 1 && (
-        <p className="plan-preview">
-          고정 일정과 겹쳐서 나눠 넣어요: {plan.segments.map((x) => `${slotLabel(x.start)}~${slotLabel(x.end)}`).join(', ')}
-        </p>
-      )}
-      {plan && plan.segments.length === 1 && plan.start !== f.start && (
-        <p className="plan-preview">고정 일정과 겹쳐서 {slotLabel(plan.segments[0].start)}~{slotLabel(plan.segments[0].end)}에 넣어요.</p>
-      )}
-      {plan && plan.leftover > 0 && <p className="warn-text">하루가 끝나서 {durationLabel(plan.leftover)}은 들어가지 않아요.</p>}
-      {kind === 'task' && today && (f.date < today || (f.date === today && f.start < Math.floor(nowSlot))) && (
-        <p className="warn-text">지난 시간이에요. 그래도 넣을 수는 있어요.</p>
-      )}
 
       <Field label="알림">
-        <select value={f.notify} onChange={(e) => set({ notify: e.target.value })}>
-          {NOTIFY_OPTIONS.map((o) => (
-            <option key={o.value} value={o.value}>{o.label}</option>
-          ))}
-        </select>
+        <Select title="알림" value={f.notify} onChange={(v) => set({ notify: v })} options={NOTIFY_OPTIONS} />
       </Field>
 
       {kind === 'fixed' && (
         <div className="row2">
-          <Field label="적용 시작일 (선택)">
-            <input type="date" value={f.startDate} onChange={(e) => set({ startDate: e.target.value })} />
-          </Field>
-          <Field label="적용 종료일 (선택)">
-            <input type="date" value={f.endDate} onChange={(e) => set({ endDate: e.target.value })} />
-          </Field>
+          <DateField label="적용 시작일 (선택)" value={f.startDate} onChange={(v) => set({ startDate: v })} allowEmpty />
+          <DateField label="적용 종료일 (선택)" value={f.endDate} onChange={(v) => set({ endDate: v })} allowEmpty />
         </div>
       )}
 
@@ -485,7 +488,6 @@ export default function BlockForm({ data, update, init, onClose, toast, onReinse
         </p>
       )}
 
-      {error && <p className="error">{error}</p>}
 
       {block && (
         <div className="danger-zone">

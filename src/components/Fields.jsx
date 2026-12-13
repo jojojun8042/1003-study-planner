@@ -1,47 +1,27 @@
 import { useState } from 'react';
-import { defaultSubjectColor, SLOTS, slotLabel, uid } from '../lib/data.js';
+import { defaultSubjectColor, SLOTS, uid } from '../lib/data.js';
+import { Select, TimeField, DurationField } from './Pickers.jsx';
 
 export function Field({ label, children, hint }) {
   return (
-    <label className="field">
+    <div className="field">
       <span className="field-label">{label}</span>
       {children}
       {hint && <span className="field-hint">{hint}</span>}
-    </label>
+    </div>
   );
 }
 
-function slotOptionLabel(i) {
-  if (i >= SLOTS) return `${slotLabel(i)} (다음날)`;
-  if (i >= 38) return `${slotLabel(i)} (새벽)`;
-  return slotLabel(i);
-}
-
+// 시작/끝 시간 (스크롤 휠)
 export function TimeRange({ start, end, onChange }) {
   return (
     <div className="row2">
-      <Field label="시작">
-        <select
-          value={start}
-          onChange={(e) => {
-            const s = Number(e.target.value);
-            onChange(s, end <= s ? Math.min(SLOTS, s + 1) : end);
-          }}
-        >
-          {Array.from({ length: SLOTS }, (_, i) => (
-            <option key={i} value={i}>{slotOptionLabel(i)}</option>
-          ))}
-        </select>
-      </Field>
-      <Field label="끝">
-        <select value={end} onChange={(e) => onChange(start, Number(e.target.value))}>
-          {Array.from({ length: SLOTS }, (_, i) => i + 1)
-            .filter((i) => i > start)
-            .map((i) => (
-              <option key={i} value={i}>{slotOptionLabel(i)}</option>
-            ))}
-        </select>
-      </Field>
+      <TimeField
+        label="시작"
+        slot={start}
+        onChange={(s) => onChange(Math.min(s, SLOTS - 1), end <= s ? Math.min(SLOTS, s + 1) : end)}
+      />
+      <TimeField label="끝" slot={end % SLOTS} isEnd onChange={(e) => onChange(start, e)} />
     </div>
   );
 }
@@ -95,12 +75,12 @@ export function SubjectSelect({ data, update, value, onChange }) {
         </div>
       ) : (
         <div className="inline-add">
-          <select value={value || ''} onChange={(e) => onChange(e.target.value)}>
-            <option value="">과목 없음</option>
-            {visible.map((s) => (
-              <option key={s.id} value={s.id}>{s.name}</option>
-            ))}
-          </select>
+          <Select
+            title="과목"
+            value={value || ''}
+            onChange={onChange}
+            options={[{ value: '', label: '과목 없음', color: null }, ...visible.map((x) => ({ value: x.id, label: x.name, color: x.color }))]}
+          />
           <button type="button" className="btn small" onClick={() => setAdding(true)}>새 과목</button>
         </div>
       )}
@@ -136,32 +116,11 @@ export function Check({ checked, onChange, children }) {
   );
 }
 
-// 필요한 시간 (30분 단위)
+// 필요한 시간 (스크롤 휠)
 export function DurationSelect({ value, onChange, hint }) {
-  return (
-    <Field label="필요한 시간" hint={hint}>
-      <select value={value || ''} onChange={(e) => onChange(e.target.value === '' ? null : Number(e.target.value))}>
-        <option value="">정하지 않음</option>
-        {Array.from({ length: 16 }, (_, i) => i + 1).map((n) => (
-          <option key={n} value={n}>
-            {Math.floor(n / 2) ? `${Math.floor(n / 2)}시간` : ''}
-            {Math.floor(n / 2) && n % 2 ? ' ' : ''}
-            {n % 2 ? '30분' : ''}
-          </option>
-        ))}
-      </select>
-    </Field>
-  );
+  return <DurationField value={value} onChange={onChange} hint={hint} />;
 }
 
 export function StartSelect({ value, onChange, label = '시작 시간' }) {
-  return (
-    <Field label={label}>
-      <select value={value} onChange={(e) => onChange(Number(e.target.value))}>
-        {Array.from({ length: SLOTS }, (_, i) => (
-          <option key={i} value={i}>{slotOptionLabel(i)}</option>
-        ))}
-      </select>
-    </Field>
-  );
+  return <TimeField label={label} slot={value} onChange={(s) => onChange(Math.min(s, SLOTS - 1))} />;
 }

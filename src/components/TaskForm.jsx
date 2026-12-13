@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import Modal from './Modal.jsx';
 import { Field, SubjectSelect, CategorySelect, Check, DurationSelect, StartSelect } from './Fields.jsx';
+import { DateField } from './Pickers.jsx';
 import { STATUS, SLOTS, uid, formatDate, slotLabel, addDays, diffDays } from '../lib/data.js';
 import {
   blocksAfterDeadline,
@@ -149,10 +150,26 @@ export default function TaskForm({ data, update, taskId, today, nowSlot, onClose
 
   const isPast = f.place && plan && (f.date < today || (f.date === today && plan.start < Math.floor(nowSlot)));
 
+  const notes = (
+    <>
+      {f.place && plan && plan.segments.length > 0 && (
+        <p className="plan-preview">
+          {formatDate(f.date)} {plan.segments.map((s) => `${slotLabel(s.start)}~${slotLabel(s.end)}`).join(', ')}에 넣어요.
+          {plan.segments.length > 1 && ' 고정 일정을 피해 나눠서 넣어요.'}
+          {plan.start !== f.start && plan.segments.length === 1 && ' 고정 일정과 겹쳐서 가장 가까운 빈 시간으로 옮겼어요.'}
+        </p>
+      )}
+      {f.place && plan && plan.leftover > 0 && <p className="warn-text">하루가 끝나서 {durationLabel(plan.leftover)}은 들어가지 않아요.</p>}
+      {isPast && <p className="warn-text">지난 시간이에요. 그래도 넣을 수는 있어요.</p>}
+      {error && <p className="error">{error}</p>}
+    </>
+  );
+
   return (
     <Modal
       title={task ? '할 일 수정' : '할 일 추가'}
       onClose={onClose}
+      notes={notes}
       footer={
         <>
           {task && !task.done && (
@@ -179,29 +196,22 @@ export default function TaskForm({ data, update, taskId, today, nowSlot, onClose
           {f.place && (
             <>
               <div className="row2">
-                <Field label="날짜">
-                  <input type="date" value={f.date} onChange={(e) => changeDate(e.target.value)} />
-                </Field>
+                <DateField label="날짜" value={f.date} onChange={changeDate} mark={f.deadline} />
                 <StartSelect value={f.start} onChange={(v) => set({ start: v })} />
               </div>
               <button type="button" className="btn small" onClick={nearestFree}>가장 가까운 빈 시간</button>
-              {plan && plan.segments.length > 0 && (
-                <p className="plan-preview">
-                  {plan.segments.map((s) => `${slotLabel(s.start)}~${slotLabel(s.end)}`).join(', ')}
-                  {plan.segments.length > 1 && ' (고정 일정을 피해 나눠서 넣어요)'}
-                  {plan.start !== f.start && plan.segments.length === 1 && ' (고정 일정과 겹쳐서 가장 가까운 빈 시간으로 옮겼어요)'}
-                </p>
-              )}
-              {plan && plan.leftover > 0 && <p className="warn-text">하루가 끝나서 {durationLabel(plan.leftover)}은 들어가지 않아요.</p>}
-              {isPast && <p className="warn-text">지난 시간이에요. 그래도 넣을 수는 있어요.</p>}
             </>
           )}
         </div>
       )}
 
-      <Field label="마감일" hint={!task && f.place ? '기본은 시작 날짜부터 일주일이에요. 날짜를 바꾸면 마감일도 같이 움직여요.' : null}>
-        <input type="date" value={f.deadline} onChange={(e) => set({ deadline: e.target.value })} />
-      </Field>
+      <DateField
+        label="마감일"
+        value={f.deadline}
+        onChange={(v) => set({ deadline: v })}
+        mark={f.place ? f.date : null}
+        hint={!task && f.place ? '기본은 시작 날짜부터 일주일이에요. 날짜를 바꾸면 마감일도 같이 움직여요.' : null}
+      />
       <Field label="메모">
         <textarea rows={2} value={f.memo} onChange={(e) => set({ memo: e.target.value })} />
       </Field>
@@ -220,7 +230,6 @@ export default function TaskForm({ data, update, taskId, today, nowSlot, onClose
         </div>
       )}
 
-      {error && <p className="error">{error}</p>}
 
       {task && (
         <div className="danger-zone">

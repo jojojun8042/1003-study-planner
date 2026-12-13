@@ -13,7 +13,7 @@ import {
   textColorFor,
 } from '../lib/data.js';
 import { layoutDay } from '../lib/layout.js';
-import { taskDrag } from '../lib/dnd.js';
+import { taskDrag, swallowNextClick } from '../lib/dnd.js';
 
 const LONG_PRESS_MS = 380;
 // 탭을 오가도 시간표 스크롤 위치를 기억한다
@@ -65,8 +65,8 @@ const Timetable = forwardRef(function Timetable(
       const start = clamp(Math.floor((y - r.top) / live.current.rowH), 0, SLOTS - len);
       return { date: live.current.days[dayIdx], dayIdx, start };
     },
-    autoScroll(y) {
-      autoScroll(y);
+    edgeScroll(y, onTick) {
+      edgeScroll(y, onTick);
     },
     scrollToSlot(slot) {
       const el = scrollRef.current;
@@ -146,7 +146,7 @@ const Timetable = forwardRef(function Timetable(
     return { tasks, subjects, cats, fixed };
   }, [data]);
 
-  const columns = useMemo(() => {
+  const rawColumns = useMemo(() => {
     const per = days.map((d) => itemsOnDate(data, d));
     if (ghost && ghost.uid) {
       let moving = null;
@@ -164,7 +164,7 @@ const Timetable = forwardRef(function Timetable(
         ];
       }
     }
-    return per.map((list) => layoutDay(list));
+    return per;
   }, [data, days, ghost]);
 
   function slotAt(clientY, round) {
@@ -221,6 +221,7 @@ const Timetable = forwardRef(function Timetable(
   function cleanup() {
     const d = drag.current;
     drag.current = null;
+    edgeScroll(null);
     if (!d) return;
     if (d.timer) clearTimeout(d.timer);
     window.removeEventListener('pointermove', d.handlers.move);
@@ -259,12 +260,37 @@ const Timetable = forwardRef(function Timetable(
     setGhost(g);
   }
 
-  function autoScroll(y) {
+  // 화면 위/아래 끝에 가까이 가면 천천히 스크롤한다.
+  // 끝에 가까울수록 조금 더 빠르지만 최대 속도를 낮게 잡았다. 손가락을 가만히 두어도 계속 움직인다.
+  const edge = useRef({ y: null, raf: 0, onTick: null });
+  function edgeScroll(y, onTick) {
+    const e = edge.current;
+    e.y = y;
+    e.onTick = onTick || null;
+    if (y == null) {
+      cancelAnimationFrame(e.raf);
+      e.raf = 0;
+      return;
+    }
+    if (!e.raf) e.raf = requestAnimationFrame(edgeStep);
+  }
+  function edgeStep() {
+    const e = edge.current;
+    e.raf = 0;
     const el = scrollRef.current;
-    if (!el) return;
+    if (e.y == null || !el) return;
     const r = el.getBoundingClientRect();
-    if (y < r.top + 70) el.scrollTop -= 14;
-    else if (y > r.bottom - 40) el.scrollTop += 14;
+    const zone = 72;
+    const top = r.top + 44; // 요일 줄 아래부터
+    let v = 0;
+    if (e.y < top + zone) v = -Math.min(1, (top + zone - e.y) / zone);
+    else if (e.y > r.bottom - zone) v = Math.min(1, (e.y - (r.bottom - zone)) / zone);
+    if (v) {
+      const before = el.scrollTop;
+      el.scrollTop += v * Math.abs(v) * 5 + Math.sign(v) * 0.6;
+      if (el.scrollTop !== before && e.onTick) e.onTick();
+    }
+    e.raf = requestAnimationFrame(edgeStep);
   }
 
   function onMove(e) {
@@ -281,12 +307,15 @@ const Timetable = forwardRef(function Timetable(
     }
     if (!d.moved && dist < 4) return;
     d.moved = true;
-    autoScroll(e.clientY);
+    d.lx = e.clientX;
+    d.ly = e.clientY;
+    edgeScroll(e.clientY, () => drag.current === d && updateGhost(d, d.lx, d.ly));
     updateGhost(d, e.clientX, e.clientY);
   }
 
   function tap(d) {
     const { days: ds, onOpenItem: open, onTapEmpty: create } = live.current;
+    if (d.touch) swallowNextClick();
     if (d.item) open(d.item);
     else create(ds[d.dayIdx], d.slot0, d.slot0 + 1);
   }
@@ -353,6 +382,20 @@ const Timetable = forwardRef(function Timetable(
       };
     }
   }
+
+  // 놓일 자리 미리보기를 시간표 항목처럼 끼워 넣는다 → 고정 일정과 겹치면 반반씩 나란히 보인다
+  const pv = carryPreview
+    ? { ...carryPreview, end: carryPreview.start + carryPreview.len }
+    : dropGhost
+      ? dropGhost
+      : null;
+  const columns = rawColumns.map((list, i) =>
+    layoutDay(
+      pv && pv.dayIdx === i
+        ? [...list, { uid: '__preview', kind: 'preview', start: pv.start, end: pv.end, title: pv.title, color: pv.color, invalid: pv.invalid }]
+        : list,
+    ),
+  );
 
   return (
     <div className="tt" ref={scrollRef} data-tour="timetable" onContextMenu={(e) => e.preventDefault()}>
@@ -442,32 +485,6 @@ const Timetable = forwardRef(function Timetable(
                     {slotLabel(ghost.start)}~{slotLabel(ghost.end)}
                   </div>
                 )}
-                {dropGhost && dropGhost.dayIdx === i && (
-                  <div
-                    className={'tt-drop' + (dropGhost.invalid ? ' invalid' : '')}
-                    style={{
-                      top: dropGhost.start * rowH + 1,
-                      height: (dropGhost.end - dropGhost.start) * rowH - 2,
-                      background: dropGhost.invalid ? undefined : dropGhost.color,
-                    }}
-                  >
-                    {dropGhost.invalid ? '마감일 뒤예요' : `${dropGhost.title} ${slotLabel(dropGhost.start)}~${slotLabel(dropGhost.end)}`}
-                  </div>
-                )}
-                {carryPreview && carryPreview.dayIdx === i && (
-                  <div
-                    className={'tt-drop carry' + (carryPreview.invalid ? ' invalid' : '')}
-                    style={{
-                      top: carryPreview.start * rowH + 1,
-                      height: carryPreview.len * rowH - 2,
-                      background: carryPreview.invalid ? undefined : carryPreview.color,
-                    }}
-                  >
-                    {carryPreview.invalid
-                      ? '마감일 뒤예요'
-                      : `${carryPreview.title} ${slotLabel(carryPreview.start)}~${slotLabel(carryPreview.start + carryPreview.len)}`}
-                  </div>
-                )}
                 {i === todayIdx && now >= 0 && now < SLOTS && (
                   <div className="tt-now" style={{ top: now * rowH }} />
                 )}
@@ -490,6 +507,26 @@ const LockIcon = ({ open }) => (
 );
 
 function BlockView({ it, rowH, handle, lookups, onDown, flash, onToggleLock }) {
+  if (it.kind === 'preview') {
+    return (
+      <div
+        className={'blk preview' + (it.invalid ? ' invalid-pv' : '')}
+        style={{
+          top: it.start * rowH + 1,
+          height: (it.end - it.start) * rowH - 2,
+          left: `calc(${(it.col / it.cols) * 100}% + 2px)`,
+          width: `calc(${100 / it.cols}% - 4px)`,
+          background: it.invalid ? undefined : it.color,
+          color: it.invalid ? undefined : textColorFor(it.color),
+        }}
+      >
+        <div className="blk-in">
+          <div className="blk-title">{it.invalid ? '마감일 뒤예요' : it.title}</div>
+          {!it.invalid && <div className="blk-meta">{slotLabel(it.start)}~{slotLabel(it.end)}</div>}
+        </div>
+      </div>
+    );
+  }
   const len = it.end - it.start;
   const height = len * rowH - 2;
   let bg = FIXED_COLOR;

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 
 // 폰에서는 아래에서 올라오는 창(바텀 시트)으로 보인다.
 // 윗부분(손잡이, 제목 줄)을 아래로 끌어내리면 닫히고, 조금만 내리면 다시 올라간다.
-export default function Modal({ title, onClose, children, footer, wide }) {
+export default function Modal({ title, onClose, children, footer, wide, notes }) {
   const [dy, setDy] = useState(0);
   const [closing, setClosing] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -10,7 +10,7 @@ export default function Modal({ title, onClose, children, footer, wide }) {
 
   useEffect(() => {
     const onKey = (e) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape' && !document.querySelector('.psheet-back')) onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -72,6 +72,7 @@ export default function Modal({ title, onClose, children, footer, wide }) {
           </div>
         </div>
         <div className="modal-body">{children}</div>
+        {notes && <div className="modal-notes">{notes}</div>}
         {footer && <div className="modal-foot">{footer}</div>}
       </div>
     </div>

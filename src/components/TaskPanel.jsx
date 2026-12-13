@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { STATUS, diffDays, formatDate, subjectColor } from '../lib/data.js';
 import { taskDrag } from '../lib/dnd.js';
+import { Select } from './Pickers.jsx';
 
 function dday(today, deadline) {
   if (!deadline) return { text: '마감일 없음', cls: '' };
@@ -52,21 +53,23 @@ export default function TaskPanel({ data, update, today, isMobile, onNewTask, on
     <aside className={'panel' + (isMobile ? ' mobile' : '')} data-tour="tasks">
       <div className="panel-head">
         <h2>{showDone ? '다 한 일' : '할 일 목록'}</h2>
-        <button className="btn small primary" onClick={onNewTask}>할 일 추가</button>
+        <button className="btn small primary" data-tour="new-task" onClick={onNewTask}>할 일 추가</button>
       </div>
       <div className="panel-filters">
-        <select value={subject} onChange={(e) => setSubject(e.target.value)} aria-label="과목 필터">
-          <option value="">모든 과목</option>
-          {data.subjects.filter((s) => !s.hidden).map((s) => (
-            <option key={s.id} value={s.id}>{s.name}</option>
-          ))}
-        </select>
-        <select value={category} onChange={(e) => setCategory(e.target.value)} aria-label="카테고리 필터">
-          <option value="">모든 카테고리</option>
-          {data.categories.map((c) => (
-            <option key={c.id} value={c.id}>{c.name}</option>
-          ))}
-        </select>
+        <Select
+          small
+          title="과목"
+          value={subject}
+          onChange={setSubject}
+          options={[{ value: '', label: '모든 과목', color: null }, ...data.subjects.filter((s) => !s.hidden).map((s) => ({ value: s.id, label: s.name, color: s.color }))]}
+        />
+        <Select
+          small
+          title="카테고리"
+          value={category}
+          onChange={setCategory}
+          options={[{ value: '', label: '모든 카테고리' }, ...data.categories.map((c) => ({ value: c.id, label: c.name }))]}
+        />
         <button className={'btn small' + (showDone ? ' on' : '')} onClick={() => setShowDone((v) => !v)}>
           {showDone ? '남은 일 보기' : '다 한 일 보기'}
         </button>
@@ -78,7 +81,7 @@ export default function TaskPanel({ data, update, today, isMobile, onNewTask, on
             {showDone ? '다 한 일이 아직 없어요.' : '해야 할 일이 없어요. 할 일 추가 버튼이나 시간표에서 할 일을 넣을 수 있어요.'}
           </p>
         )}
-        {list.map(({ t, blocks, last }) => {
+        {list.map(({ t, blocks, last }, idx) => {
           const dd = dday(today, t.deadline);
           return (
             <div
@@ -86,6 +89,11 @@ export default function TaskPanel({ data, update, today, isMobile, onNewTask, on
               className={'task' + (dd.cls === 'over' && !t.done ? ' over' : '') + (t.done ? ' done' : '')}
               draggable={!isMobile && !t.done}
               onDragStart={(e) => {
+                // 버튼을 눌러 들고 가는 중이면 카드 끌기는 막는다
+                if (taskDrag.carrying) {
+                  e.preventDefault();
+                  return;
+                }
                 e.dataTransfer.setData('text/task-id', t.id);
                 e.dataTransfer.effectAllowed = 'copy';
                 taskDrag.taskId = t.id;
@@ -117,6 +125,7 @@ export default function TaskPanel({ data, update, today, isMobile, onNewTask, on
               </div>
               {!t.done && (
                 <button
+                  data-tour={idx === 0 ? 'carry' : undefined}
                   className="btn small task-carry"
                   onPointerDown={(e) => onCarryStart(t.id, e)}
                   onClick={(e) => {

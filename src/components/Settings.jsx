@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import Modal from './Modal.jsx';
 import { Field, Check } from './Fields.jsx';
 import { NOTIFY_OPTIONS, normalizeData } from '../lib/data.js';
+import { Select, ClockField } from './Pickers.jsx';
 import {
   enableNotifications,
   disableNotifications,
@@ -121,23 +122,21 @@ export default function Settings({ data, update, userId, email, onClose, toast, 
 
         <Check checked={n.blocks !== false} onChange={(v) => setNotify({ blocks: v })}>블록 시작 전 알림</Check>
         <Field label="새 블록의 기본 알림 시간">
-          <select
+          <Select
+            title="새 블록의 기본 알림 시간"
             value={n.defaultBefore == null ? '' : String(n.defaultBefore)}
-            onChange={(e) => setNotify({ defaultBefore: e.target.value === '' ? null : Number(e.target.value) })}
-          >
-            {NOTIFY_OPTIONS.map((o) => (
-              <option key={o.value} value={o.value}>{o.label}</option>
-            ))}
-          </select>
+            onChange={(v) => setNotify({ defaultBefore: v === '' ? null : Number(v) })}
+            options={NOTIFY_OPTIONS}
+          />
         </Field>
         <div className="row2">
           <div>
             <Check checked={n.deadline !== false} onChange={(v) => setNotify({ deadline: v })}>마감 전날 알림</Check>
-            <input type="time" value={n.deadlineTime} onChange={(e) => setNotify({ deadlineTime: e.target.value })} aria-label="마감 전날 알림 시각" />
+            <ClockField label="마감 전날 알림 시각" value={n.deadlineTime} onChange={(v) => setNotify({ deadlineTime: v })} />
           </div>
           <div>
             <Check checked={n.morning !== false} onChange={(v) => setNotify({ morning: v })}>아침 요약 알림</Check>
-            <input type="time" value={n.morningTime} onChange={(e) => setNotify({ morningTime: e.target.value })} aria-label="아침 요약 알림 시각" />
+            <ClockField label="아침 요약 알림 시각" value={n.morningTime} onChange={(v) => setNotify({ morningTime: v })} />
           </div>
         </div>
       </section>
