@@ -191,3 +191,14 @@ export function subjectColor(data, subjectId) {
   const s = data.subjects.find((x) => x.id === subjectId);
   return s ? s.color : NO_SUBJECT_COLOR;
 }
+
+// 고정 일정의 표시 색: 직접 고른 색 > 학원이면 그 과목 색 > 없음(회색)
+export function fixedColor(data, fb) {
+  if (!fb) return '';
+  if (fb.color) return fb.color;
+  if (fb.type === 'academy' && fb.subjectId) {
+    const s = (data.subjects || []).find((x) => x.id === fb.subjectId);
+    if (s) return s.color;
+  }
+  return '';
+}

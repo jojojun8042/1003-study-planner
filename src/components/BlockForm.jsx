@@ -95,6 +95,7 @@ export default function BlockForm({ data, update, init, onClose, toast, onReinse
   const [error, setError] = useState('');
   const [askDelete, setAskDelete] = useState(false);
   const [colorOpen, setColorOpen] = useState(false);
+  const academySubj = f.ftype === 'academy' && f.subjectId ? data.subjects.find((x) => x.id === f.subjectId) || null : null;
   const [askReinsert, setAskReinsert] = useState(false);
 
   const set = (patch) => setF((p) => ({ ...p, ...patch }));
@@ -171,7 +172,8 @@ export default function BlockForm({ data, update, init, onClose, toast, onReinse
   }
 
   function save() {
-    const title = f.title.trim();
+    // 학교는 이름을 비워 두면 "학교"로 저장한다
+    const title = f.title.trim() || (kind === 'fixed' && f.ftype === 'school' ? '학교' : '');
     if (!title) return setError('이름을 입력해 주세요.');
     if (f.end <= f.start) return setError('끝 시간은 시작 시간보다 늦어야 해요.');
     const notifyBefore = f.notify === '' ? null : Number(f.notify);
@@ -447,7 +449,7 @@ export default function BlockForm({ data, update, init, onClose, toast, onReinse
       <Field label="이름">
         <input
           value={f.title}
-          placeholder={kind === 'fixed' ? '예: 학교, 학원' : '예: 수학 숙제'}
+          placeholder={kind === 'fixed' ? (f.ftype === 'school' ? '비워 두면 "학교"로 저장돼요' : '예: 미적 학원') : '예: 수학 숙제'}
           onChange={(e) => set({ title: e.target.value })}
           autoFocus={!isEdit}
         />
@@ -484,19 +486,24 @@ export default function BlockForm({ data, update, init, onClose, toast, onReinse
             data={data}
             update={update}
             value={f.subjectId}
-            onChange={(v) => {
-              // 색을 아직 안 정했거나 이전 과목 색 그대로면 새 과목 색으로 맞춘다
-              const prev = data.subjects.find((x) => x.id === f.subjectId);
-              const next = data.subjects.find((x) => x.id === v);
-              const keep = f.color && (!prev || f.color !== prev.color);
-              set({ subjectId: v, ...(keep ? {} : { color: next ? next.color : '' }) });
-            }}
+            onChange={(v) => set({ subjectId: v })}
           />
         )}
-        <Field label="색" hint={f.color ? null : '색을 고르지 않으면 회색으로 표시돼요.'}>
+        <Field
+          label="색"
+          hint={f.color ? null : academySubj ? `${academySubj.name} 과목 색으로 표시되고, 과목 색을 바꾸면 같이 바뀌어요.` : '색을 고르지 않으면 회색으로 표시돼요.'}
+        >
           <div className="fixed-color">
             <button type="button" className={'fc-opt' + (!f.color ? ' on' : '')} onClick={() => { set({ color: '' }); setColorOpen(false); }}>
-              <span className="fc-sw gray" /> 기본 회색
+              {academySubj ? (
+                <>
+                  <span className="fc-sw" style={{ background: academySubj.color }} /> 과목 색 ({academySubj.name})
+                </>
+              ) : (
+                <>
+                  <span className="fc-sw gray" /> 기본 회색
+                </>
+              )}
             </button>
             <button type="button" className={'fc-opt' + (f.color ? ' on' : '')} onClick={() => setColorOpen((o) => !o)}>
               <span className="fc-sw" style={{ background: f.color || 'conic-gradient(#e5484d, #f5a524, #3fc46a, #3b6fd8, #8b5cf6, #e5484d)' }} />

@@ -11,6 +11,7 @@ import {
   formatDate,
   nowSlotPosition,
   textColorFor,
+  fixedColor,
 } from '../lib/data.js';
 import { layoutDay } from '../lib/layout.js';
 import { taskDrag, swallowNextClick } from '../lib/dnd.js';
@@ -144,7 +145,7 @@ const Timetable = forwardRef(function Timetable(
     const fixed = {};
     for (const f of data.fixedBlocks) fixed[f.id] = f;
     const timer = data.timer || null;
-    return { tasks, subjects, cats, fixed, timer };
+    return { tasks, subjects, cats, fixed, timer, data };
   }, [data]);
 
   const rawColumns = useMemo(() => {
@@ -554,7 +555,8 @@ function BlockView({ it, rowH, handle, lookups, onDown, flash, onToggleLock, gap
   const locked = !!fb && fb.locked !== false;
   if (fb) {
     memo = fb.memo || '';
-    if (fb.color) bg = fb.color;
+    const fc = fixedColor(lookups.data, fb);
+    if (fc) bg = fc;
   }
   if (it.kind === 'block') {
     const task = lookups.tasks[it.taskId];
@@ -565,7 +567,7 @@ function BlockView({ it, rowH, handle, lookups, onDown, flash, onToggleLock, gap
     const c = task && lookups.cats[task.categoryId];
     cat = c ? c.name : '';
   }
-  const fg = it.kind === 'fixed' && !(fb && fb.color) ? '#ffffff' : textColorFor(bg);
+  const fg = it.kind === 'fixed' && !fixedColor(lookups.data, fb) ? '#ffffff' : textColorFor(bg);
   const timing = it.kind === 'block' && lookups.timer && lookups.timer.blockId === it.id;
   const cls = [
     'blk',

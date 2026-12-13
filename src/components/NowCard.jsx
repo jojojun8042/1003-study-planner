@@ -1,4 +1,4 @@
-import { STATUS, FIXED_TYPES, itemsOnDate, slotLabel, subjectColor } from '../lib/data.js';
+import { STATUS, FIXED_TYPES, itemsOnDate, slotLabel, subjectColor, fixedColor } from '../lib/data.js';
 
 // 시간표 위의 "지금 할 일" 카드
 // - 지금 하고 있어야 할 일, 다음 일정
@@ -26,7 +26,7 @@ export default function NowCard({ data, today, nowSlot, onStatus, onShow, onPlay
   const color = (it) => {
     if (it.kind === 'block') return subjectColor(data, tasks[it.taskId] && tasks[it.taskId].subjectId);
     const fb = data.fixedBlocks.find((f) => f.id === it.id);
-    return (fb && fb.color) || '#9aa0a6';
+    return fixedColor(data, fb) || '#9aa0a6';
   };
   // 지금 할 일 블록이 있으면 바로 타이머를 시작할 수 있게
   const playable = current && current.kind === 'block' && !(data.timer && data.timer.blockId === current.id) ? current : null;
