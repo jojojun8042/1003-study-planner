@@ -92,7 +92,7 @@ function SortableList({ items, onReorder, renderRow }) {
 }
 
 // 무지개 순서 기본색 12개 → 누르면 진한 색부터 연한 색까지 10단계
-function ColorPicker({ value, onChange }) {
+export function ColorPicker({ value, onChange }) {
   const initial = Math.max(0, COLOR_FAMILIES.findIndex((f) => f.shades.includes(value)));
   const [family, setFamily] = useState(initial);
   return (

@@ -2,6 +2,8 @@ import { useMemo, useState } from 'react';
 import Modal from './Modal.jsx';
 import { Field, TimeRange, SubjectSelect, CategorySelect, Check, DurationSelect } from './Fields.jsx';
 import { Select, DateField } from './Pickers.jsx';
+import { ColorPicker } from './SubjectManager.jsx';
+import { TimerCard } from './Timer.jsx';
 import {
   DAY_NAMES,
   NOTIFY_OPTIONS,
@@ -35,7 +37,7 @@ import {
 // { mode: 'new', date, start, end, kind?, taskId? }
 // { mode: 'edit-block', blockId }
 // { mode: 'edit-fixed', fixedId, date }
-export default function BlockForm({ data, update, init, onClose, toast, onReinsert, onPlaced, today, nowSlot }) {
+export default function BlockForm({ data, update, init, onClose, toast, onReinsert, onPlaced, today, nowSlot, timer }) {
   const block = init.mode === 'edit-block' ? data.blocks.find((b) => b.id === init.blockId) : null;
   const fixed = init.mode === 'edit-fixed' ? data.fixedBlocks.find((f) => f.id === init.fixedId) : null;
   const baseTask = block
@@ -63,6 +65,7 @@ export default function BlockForm({ data, update, init, onClose, toast, onReinse
         date: init.date,
         ftype: fixed.type || 'etc',
         subjectId: fixed.subjectId || '',
+        color: fixed.color || '',
       };
     }
     const date = block ? block.date : init.date;
@@ -91,6 +94,7 @@ export default function BlockForm({ data, update, init, onClose, toast, onReinse
   });
   const [error, setError] = useState('');
   const [askDelete, setAskDelete] = useState(false);
+  const [colorOpen, setColorOpen] = useState(false);
   const [askReinsert, setAskReinsert] = useState(false);
 
   const set = (patch) => setF((p) => ({ ...p, ...patch }));
@@ -200,7 +204,9 @@ export default function BlockForm({ data, update, init, onClose, toast, onReinse
           notifyBefore,
           type: f.ftype || 'etc',
           subjectId: f.ftype === 'academy' ? f.subjectId || '' : '',
+          color: f.color || '',
         });
+        if (!fb.color) delete fb.color;
         // 학원으로 바꾼 날부터 회차를 센다
         if (fb.type === 'academy' && !fb.since) fb.since = today || f.date;
         if (fb.type !== 'academy') delete fb.since;
@@ -384,6 +390,18 @@ export default function BlockForm({ data, update, init, onClose, toast, onReinse
         </div>
       )}
 
+      {block && timer && (
+        <TimerCard
+          data={data}
+          blockId={block.id}
+          onStart={() => timer.start(block.id)}
+          onPause={timer.pause}
+          onResume={timer.resume}
+          onStop={timer.stop}
+          onExpand={() => timer.expand()}
+        />
+      )}
+
       {block && (
         <div className="status-box">
           <span className="field-label">진행 상태</span>
@@ -462,9 +480,32 @@ export default function BlockForm({ data, update, init, onClose, toast, onReinse
           </div>
         </Field>
         {f.ftype === 'academy' && (
-          <SubjectSelect data={data} update={update} value={f.subjectId} onChange={(v) => set({ subjectId: v })} />
+          <SubjectSelect
+            data={data}
+            update={update}
+            value={f.subjectId}
+            onChange={(v) => {
+              // 색을 아직 안 정했거나 이전 과목 색 그대로면 새 과목 색으로 맞춘다
+              const prev = data.subjects.find((x) => x.id === f.subjectId);
+              const next = data.subjects.find((x) => x.id === v);
+              const keep = f.color && (!prev || f.color !== prev.color);
+              set({ subjectId: v, ...(keep ? {} : { color: next ? next.color : '' }) });
+            }}
+          />
         )}
-        <Field label="요일" hint="고정 일정은 모든 주에 회색으로 표시돼요.">
+        <Field label="색" hint={f.color ? null : '색을 고르지 않으면 회색으로 표시돼요.'}>
+          <div className="fixed-color">
+            <button type="button" className={'fc-opt' + (!f.color ? ' on' : '')} onClick={() => { set({ color: '' }); setColorOpen(false); }}>
+              <span className="fc-sw gray" /> 기본 회색
+            </button>
+            <button type="button" className={'fc-opt' + (f.color ? ' on' : '')} onClick={() => setColorOpen((o) => !o)}>
+              <span className="fc-sw" style={{ background: f.color || 'conic-gradient(#e5484d, #f5a524, #3fc46a, #3b6fd8, #8b5cf6, #e5484d)' }} />
+              {f.color ? '색 바꾸기' : '색 고르기'}
+            </button>
+          </div>
+          {colorOpen && <ColorPicker value={f.color} onChange={(c) => set({ color: c })} />}
+        </Field>
+        <Field label="요일" hint="고정 일정은 모든 주에 같은 시간에 표시돼요.">
           <div className="chips">
             {DAY_NAMES.map((n, i) => (
               <button

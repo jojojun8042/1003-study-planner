@@ -143,7 +143,8 @@ const Timetable = forwardRef(function Timetable(
     for (const c of data.categories) cats[c.id] = c;
     const fixed = {};
     for (const f of data.fixedBlocks) fixed[f.id] = f;
-    return { tasks, subjects, cats, fixed };
+    const timer = data.timer || null;
+    return { tasks, subjects, cats, fixed, timer };
   }, [data]);
 
   const rawColumns = useMemo(() => {
@@ -463,6 +464,7 @@ const Timetable = forwardRef(function Timetable(
                     it={it}
                     rowH={rowH}
                     handle={it.end - it.start === 1 ? (isMobile ? 6 : 4) : handle}
+                    gapR={isMobile ? 8 : 10}
                     lookups={lookups}
                     flash={!!(flashIds && flashIds.includes(it.id))}
                     onToggleLock={onToggleLock}
@@ -513,7 +515,16 @@ const LockIcon = ({ open }) => (
   </svg>
 );
 
-function BlockView({ it, rowH, handle, lookups, onDown, flash, onToggleLock }) {
+// 블록 가로 위치: 칸 오른쪽에 여백을 남겨 답답하지 않게 (나란히 있으면 맨 오른쪽 블록에만)
+function geom(it, gapR) {
+  const last = it.col === it.cols - 1;
+  return {
+    left: `calc(${(it.col / it.cols) * 100}% + 2px)`,
+    width: `calc(${100 / it.cols}% - ${last ? 2 + gapR : 4}px)`,
+  };
+}
+
+function BlockView({ it, rowH, handle, lookups, onDown, flash, onToggleLock, gapR = 10 }) {
   if (it.kind === 'preview') {
     return (
       <div
@@ -521,8 +532,7 @@ function BlockView({ it, rowH, handle, lookups, onDown, flash, onToggleLock }) {
         style={{
           top: it.start * rowH + 1,
           height: (it.end - it.start) * rowH - 2,
-          left: `calc(${(it.col / it.cols) * 100}% + 2px)`,
-          width: `calc(${100 / it.cols}% - 4px)`,
+          ...geom(it, gapR),
           background: it.invalid ? undefined : it.color,
           color: it.invalid ? undefined : textColorFor(it.color),
         }}
@@ -542,7 +552,10 @@ function BlockView({ it, rowH, handle, lookups, onDown, flash, onToggleLock }) {
   let memo = '';
   const fb = it.kind === 'fixed' ? lookups.fixed[it.id] : null;
   const locked = !!fb && fb.locked !== false;
-  if (fb) memo = fb.memo || '';
+  if (fb) {
+    memo = fb.memo || '';
+    if (fb.color) bg = fb.color;
+  }
   if (it.kind === 'block') {
     const task = lookups.tasks[it.taskId];
     memo = (task && task.memo) || '';
@@ -552,7 +565,8 @@ function BlockView({ it, rowH, handle, lookups, onDown, flash, onToggleLock }) {
     const c = task && lookups.cats[task.categoryId];
     cat = c ? c.name : '';
   }
-  const fg = it.kind === 'fixed' ? '#ffffff' : textColorFor(bg);
+  const fg = it.kind === 'fixed' && !(fb && fb.color) ? '#ffffff' : textColorFor(bg);
+  const timing = it.kind === 'block' && lookups.timer && lookups.timer.blockId === it.id;
   const cls = [
     'blk',
     it.kind,
@@ -563,13 +577,13 @@ function BlockView({ it, rowH, handle, lookups, onDown, flash, onToggleLock }) {
     it.cols > 1 ? 'split' : '',
     flash ? 'flash' : '',
     locked ? 'locked' : '',
+    timing ? 'timing' : '',
   ].join(' ');
 
   const box = {
     top: it.start * rowH + 1,
     height,
-    left: `calc(${(it.col / it.cols) * 100}% + 2px)`,
-    width: `calc(${100 / it.cols}% - 4px)`,
+    ...geom(it, gapR),
   };
   return (
     <>
@@ -580,8 +594,7 @@ function BlockView({ it, rowH, handle, lookups, onDown, flash, onToggleLock }) {
         top: it.start * rowH + 1,
         transform: it.dragging && it.follow ? `translateY(${it.follow}px)` : undefined,
         height,
-        left: `calc(${(it.col / it.cols) * 100}% + 2px)`,
-        width: `calc(${100 / it.cols}% - 4px)`,
+        ...geom(it, gapR),
         background: bg,
         color: fg,
       }}
@@ -589,6 +602,7 @@ function BlockView({ it, rowH, handle, lookups, onDown, flash, onToggleLock }) {
       title={`${it.title} ${slotLabel(it.start)}~${slotLabel(it.end)}`}
     >
       {it.status && <span className="blk-stripe" style={{ background: STATUS[it.status].color }} />}
+      {timing && <span className={'blk-live' + (lookups.timer.state === 'break' ? ' rest' : '')}>{lookups.timer.state === 'break' ? '쉬는 중' : '측정 중'}</span>}
       <div className="blk-in">
         <div className="blk-title">
           {cat && <span className="blk-cat">{cat}</span>}

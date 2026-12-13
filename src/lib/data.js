@@ -86,10 +86,13 @@ export function defaultData() {
     tasks: [],
     blocks: [],
     academyDone: {},
+    timer: null,
+    timeLogs: [],
     settings: {
       tutorialDone: false,
       lastCarryCheck: '',
       academy: { auto: false, review: true, homework: true, extra: false },
+      timer: { breakMin: 10 },
       timezone: localTimeZone(),
       aiDefault: true,
       notify: {
@@ -116,12 +119,25 @@ export function normalizeData(raw) {
   d.settings.notify = { ...base.settings.notify, ...((raw.settings && raw.settings.notify) || {}) };
   d.settings.academy = { ...base.settings.academy, ...((raw.settings && raw.settings.academy) || {}) };
   if (!d.academyDone || typeof d.academyDone !== 'object' || Array.isArray(d.academyDone)) d.academyDone = {};
+  if (!Array.isArray(d.timeLogs)) d.timeLogs = [];
+  if (!d.timer || typeof d.timer !== 'object' || !Array.isArray(d.timer.segs)) d.timer = null;
+  d.settings.timer = { ...base.settings.timer, ...((raw.settings && raw.settings.timer) || {}) };
   d.settings.timezone = localTimeZone();
   return d;
 }
 
 export function nowWall() {
   return wallNow(localTimeZone());
+}
+
+// ms 시각 → 플래너 날짜 (05:00 이전은 전날)
+export function plannerDate(date = new Date()) {
+  return plannerDateOfWall(wallNow(localTimeZone(), date));
+}
+
+// ms 시각 → 플래너 날짜의 몇 번째 칸인지 (소수 포함)
+export function slotPositionAt(date = new Date()) {
+  return slotPositionOfWall(wallNow(localTimeZone(), date));
 }
 
 export function todayKey() {

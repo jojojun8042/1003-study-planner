@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import Modal from './Modal.jsx';
 import { DAY_NAMES, NO_SUBJECT_COLOR, addDays, weekDays, formatDate, weekStartOf } from '../lib/data.js';
+import { measuredByBlock } from '../lib/timer.js';
 
 // 블록 하나의 "실제로 한 시간": 다 했음 = 전부, 조금 남음 = 절반, 못 했음/표시 안 함 = 0
 function doneMinutes(b) {
@@ -10,8 +11,58 @@ function doneMinutes(b) {
   return 0;
 }
 
+const PARTS = [
+  { key: 'am', label: '오전', sub: '5~12시', test: (h) => h >= 5 && h < 12 },
+  { key: 'pm', label: '오후', sub: '12~18시', test: (h) => h >= 12 && h < 18 },
+  { key: 'eve', label: '저녁', sub: '18~22시', test: (h) => h >= 18 && h < 22 },
+  { key: 'night', label: '밤', sub: '22~5시', test: (h) => h >= 22 || h < 5 },
+];
+
+// 타이머 기록 분석 (끝낸 기록만)
+function timerSummary(data, days) {
+  const inWeek = new Set(days);
+  const logs = (data.timeLogs || []).filter((l) => inWeek.has(l.date));
+  const r = { logs: logs.length, study: 0, brk: 0, breaks: 0, segs: 0, longest: 0, parts: {}, bySubject: {}, plannedTimed: 0, measuredTimed: 0 };
+  for (const p of PARTS) r.parts[p.key] = 0;
+  const subj = {};
+  for (const s of data.subjects) subj[s.id] = s;
+  const blocks = {};
+  for (const b of data.blocks) blocks[b.id] = b;
+  const timedBlocks = new Set();
+  for (const l of logs) {
+    r.study += l.studyMs / 60000;
+    r.brk += l.breakMs / 60000;
+    r.breaks += l.breaks;
+    const key = l.subjectId && subj[l.subjectId] ? l.subjectId : '';
+    const e = (r.bySubject[key] ||= { name: key ? subj[key].name : '과목 없음', color: key ? subj[key].color : NO_SUBJECT_COLOR, min: 0 });
+    e.min += l.studyMs / 60000;
+    for (const [k, s0, e0] of l.segs || []) {
+      if (k !== 's') continue;
+      r.segs++;
+      r.longest = Math.max(r.longest, (e0 - s0) / 60000);
+      // 공부 구간을 시간대별로 나눠 더한다
+      let t = s0;
+      while (t < e0) {
+        const d = new Date(t);
+        const next = Math.min(e0, new Date(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours() + 1).getTime());
+        const part = PARTS.find((p) => p.test(d.getHours()));
+        r.parts[part.key] += (next - t) / 60000;
+        t = next;
+      }
+    }
+    if (blocks[l.blockId] && !timedBlocks.has(l.blockId)) {
+      timedBlocks.add(l.blockId);
+      r.plannedTimed += (blocks[l.blockId].end - blocks[l.blockId].start) * 30;
+    }
+    if (blocks[l.blockId]) r.measuredTimed += l.studyMs / 60000;
+  }
+  r.avgSeg = r.segs ? r.study / r.segs : 0;
+  return r;
+}
+
 function summarize(data, weekStart) {
   const days = weekDays(weekStart);
+  const measured = measuredByBlock(data);
   const inWeek = new Set(days);
   const tasks = {};
   for (const t of data.tasks) tasks[t.id] = t;
@@ -32,7 +83,8 @@ function summarize(data, weekStart) {
     const t = tasks[b.taskId];
     if (!t) continue;
     const m = (b.end - b.start) * 30;
-    const dm = doneMinutes(b);
+    // 타이머로 잰 블록은 잰 시간, 아니면 진행 상태로 짐작한 시간
+    const dm = measured[b.id] ? measured[b.id] / 60000 : doneMinutes(b);
     res.planned += m;
     res.done += dm;
     res.counts[b.status || 'none']++;
@@ -53,6 +105,7 @@ function summarize(data, weekStart) {
     res.byCategory[cn] = (res.byCategory[cn] || 0) + dm;
   }
   res.finishedTasks = data.tasks.filter((t) => t.done && t.deadline && inWeek.has(t.deadline)).length;
+  res.timer = timerSummary(data, days);
   return res;
 }
 
@@ -89,7 +142,10 @@ export default function StatsModal({ data, today, onClose }) {
       </div>
 
       {cur.planned === 0 ? (
-        <p className="empty">이번 주에는 시간표에 넣은 할 일이 없어요.</p>
+        <>
+          <p className="empty">이번 주에는 시간표에 넣은 할 일이 없어요.</p>
+          {cur.timer.logs > 0 && <TimerSection t={cur.timer} prev={prev.timer} />}
+        </>
       ) : (
         <>
           <div className="stat-tiles">
@@ -150,6 +206,8 @@ export default function StatsModal({ data, today, onClose }) {
             </div>
           </section>
 
+          <TimerSection t={cur.timer} prev={prev.timer} />
+
           <section className="stat-sec two">
             <div>
               <h3>진행 상태</h3>
@@ -182,5 +240,88 @@ export default function StatsModal({ data, today, onClose }) {
         </>
       )}
     </Modal>
+  );
+}
+
+function TimerSection({ t, prev }) {
+  if (!t.logs) {
+    return (
+      <section className="stat-sec">
+        <h3>타이머 기록</h3>
+        <p className="muted small">이번 주에는 타이머로 잰 기록이 없어요. 블록을 열고 "공부 시작"을 누르면 집중한 시간과 쉰 시간이 여기에 쌓여요.</p>
+      </section>
+    );
+  }
+  const diff = t.study - prev.study;
+  const maxPart = Math.max(1, ...Object.values(t.parts));
+  const best = PARTS.reduce((a, p) => (t.parts[p.key] > t.parts[a.key] ? p : a), PARTS[0]);
+  const subjects = Object.values(t.bySubject).sort((a, b) => b.min - a.min);
+  const maxS = Math.max(1, ...subjects.map((s) => s.min));
+  const ratio = t.plannedTimed ? Math.round((t.measuredTimed / t.plannedTimed) * 100) : 0;
+  return (
+    <section className="stat-sec timer-sec">
+      <h3>타이머 기록</h3>
+      <div className="stat-tiles four">
+        <div className="tile dark">
+          <span className="tile-label">집중한 시간</span>
+          <b className="tile-val">{h(t.study)}</b>
+          <span className={'tile-sub ' + (diff > 0 ? 'up' : diff < 0 ? 'down' : '')}>
+            지난주보다 {diff === 0 ? '같아요' : `${h(Math.abs(diff))} ${diff > 0 ? '늘었어요' : '줄었어요'}`}
+          </span>
+        </div>
+        <div className="tile">
+          <span className="tile-label">쉰 시간</span>
+          <b className="tile-val">{h(t.brk)}</b>
+          <span className="tile-sub">쉬기 {t.breaks}번</span>
+        </div>
+        <div className="tile">
+          <span className="tile-label">한 번에 집중</span>
+          <b className="tile-val">평균 {h(t.avgSeg)}</b>
+          <span className="tile-sub">가장 길게 {h(t.longest)}</span>
+        </div>
+        <div className="tile">
+          <span className="tile-label">계획 대비</span>
+          <b className="tile-val">{ratio}%</b>
+          <span className="tile-sub">잰 블록 계획 {h(t.plannedTimed)}</span>
+        </div>
+      </div>
+      <div className="stat-sec two">
+        <div>
+          <h4>시간대별 집중</h4>
+          <div className="part-rows">
+            {PARTS.map((p) => (
+              <div key={p.key} className={'part-row' + (p.key === best.key && t.parts[p.key] > 0 ? ' best' : '')}>
+                <span className="part-name">
+                  {p.label}
+                  <small>{p.sub}</small>
+                </span>
+                <div className="subj-track">
+                  <div className="part-fill" style={{ width: (t.parts[p.key] / maxPart) * 100 + '%' }} />
+                </div>
+                <span className="subj-val">{h(t.parts[p.key])}</span>
+              </div>
+            ))}
+          </div>
+          {t.parts[best.key] > 0 && <p className="muted small">{best.label}에 가장 오래 집중했어요.</p>}
+        </div>
+        <div>
+          <h4>과목별 집중</h4>
+          <div className="subj-rows">
+            {subjects.map((s) => (
+              <div key={s.name} className="subj-row compact">
+                <span className="subj-name">
+                  <span className="dot" style={{ background: s.color }} />
+                  {s.name}
+                </span>
+                <div className="subj-track">
+                  <div className="part-fill" style={{ width: (s.min / maxS) * 100 + '%', background: s.color }} />
+                </div>
+                <span className="subj-val">{h(s.min)}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </section>
   );
 }

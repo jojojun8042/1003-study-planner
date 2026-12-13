@@ -3,7 +3,7 @@ import { STATUS, FIXED_TYPES, itemsOnDate, slotLabel, subjectColor } from '../li
 // 시간표 위의 "지금 할 일" 카드
 // - 지금 하고 있어야 할 일, 다음 일정
 // - 지금 할 일이 없으면 방금(1시간 안에) 끝났는데 상태를 표시하지 않은 일을 묻는다
-export default function NowCard({ data, today, nowSlot, onStatus, onShow }) {
+export default function NowCard({ data, today, nowSlot, onStatus, onShow, onPlay }) {
   const items = itemsOnDate(data, today).sort((a, b) => a.start - b.start);
   const tasks = {};
   for (const t of data.tasks) tasks[t.id] = t;
@@ -23,11 +23,30 @@ export default function NowCard({ data, today, nowSlot, onStatus, onShow }) {
   const minutesUntil = next ? Math.max(0, Math.round((next.start - nowSlot) * 30)) : 0;
   const untilText = minutesUntil >= 60 ? `${Math.floor(minutesUntil / 60)}시간 ${minutesUntil % 60 ? (minutesUntil % 60) + '분 ' : ''}뒤` : `${minutesUntil}분 뒤`;
 
-  const color = (it) => (it.kind === 'block' ? subjectColor(data, tasks[it.taskId] && tasks[it.taskId].subjectId) : '#9aa0a6');
+  const color = (it) => {
+    if (it.kind === 'block') return subjectColor(data, tasks[it.taskId] && tasks[it.taskId].subjectId);
+    const fb = data.fixedBlocks.find((f) => f.id === it.id);
+    return (fb && fb.color) || '#9aa0a6';
+  };
+  // 지금 할 일 블록이 있으면 바로 타이머를 시작할 수 있게
+  const playable = current && current.kind === 'block' && !(data.timer && data.timer.blockId === current.id) ? current : null;
   const focus = current && current.kind === 'block' ? current : justEnded;
 
   return (
     <div className="nowcard" data-tour="now-card">
+      {playable && (
+        <button
+          className="now-play"
+          style={{ background: color(playable) }}
+          onClick={() => onPlay(playable.id)}
+          aria-label={`${playable.title} 공부 시작`}
+          title="공부 시작"
+        >
+          <svg width="16" height="16" viewBox="0 0 22 22" aria-hidden="true">
+            <path d="M7 4.5v13l11-6.5z" fill="#fff" />
+          </svg>
+        </button>
+      )}
       <div className="now-main">
         {current ? (
           <button className="now-line" onClick={() => onShow(current)}>

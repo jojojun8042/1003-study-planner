@@ -38,6 +38,8 @@ import { deadlineError, pushLaterBlocks, fixedOccupancy, durationLabel, complete
 import { addAcademyTasks, academyToastText } from './lib/academy.js';
 import { AcademyPrompt, CarryOverPrompt, carryOverCandidates } from './components/Prompts.jsx';
 import NowCard from './components/NowCard.jsx';
+import { FocusScreen, MiniBar, TimerEndSheet, useBreakAlert } from './components/Timer.jsx';
+import { startTimer, pauseTimer, resumeTimer, stopTimer, timerTotals, shortClock } from './lib/timer.js';
 import StatsModal from './components/StatsModal.jsx';
 import Timetable from './components/Timetable.jsx';
 import BlockForm from './components/BlockForm.jsx';
@@ -117,6 +119,7 @@ function Planner({ userId, email }) {
   const [installPrompt, setInstallPrompt] = useState(null);
   const [slide, setSlide] = useState(null);
   const [carry, setCarry] = useState(null);
+  const [timerView, setTimerView] = useState('mini');
   const [flashIds, setFlashIds] = useState([]);
   const [toastBottom, setToastBottom] = useState(null);
   const ttRef = useRef(null);
@@ -238,6 +241,27 @@ function Planner({ userId, email }) {
     window.addEventListener('beforeinstallprompt', on);
     return () => window.removeEventListener('beforeinstallprompt', on);
   }, []);
+
+  useBreakAlert(data, toast);
+
+  // 타이머가 도는 동안 탭 제목에 시간을 보여 준다
+  const timerOn = !!(data && data.timer);
+  useEffect(() => {
+    if (!timerOn) {
+      document.title = '1003 공부 플래너';
+      return;
+    }
+    const tick = () => {
+      const d = dataRef.current;
+      if (!d || !d.timer) return;
+      const task = d.tasks.find((x) => x.id === d.timer.taskId);
+      const tot = timerTotals(d.timer);
+      document.title = `${d.timer.state === 'break' ? '쉬는 중' : shortClock(tot.studyMs)} · ${task ? task.title : '공부'}`;
+    };
+    tick();
+    const t = setInterval(tick, 1000);
+    return () => clearInterval(t);
+  }, [timerOn]);
 
   if (!data) {
     return (
@@ -420,10 +444,45 @@ function Planner({ userId, email }) {
   }
 
   // 지금 할 일 카드에서 진행 상태 바꾸기 (입력창의 상태 버튼과 같은 동작)
-  function setBlockStatus(blockId, st) {
+  // 타이머
+  const timer = {
+    start(blockId) {
+      let finished = null;
+      update((d) => {
+        finished = startTimer(d, blockId).finished;
+      });
+      if (finished) toast(`하던 타이머를 끝내고 기록했어요. (${shortClock(finished.studyMs)})`);
+      if (modal && modal.type === 'block') setModal(null);
+      setTimerView('full');
+    },
+    pause() {
+      update((d) => pauseTimer(d));
+    },
+    resume() {
+      update((d) => resumeTimer(d));
+    },
+    stop() {
+      let log = null;
+      update((d) => {
+        log = stopTimer(d);
+      });
+      setTimerView('mini');
+      if (log) setModal({ type: 'timerEnd', log });
+      else {
+        if (modal && modal.type === 'block') setModal(null);
+        toast('공부한 시간이 너무 짧아서 기록하지 않았어요.');
+      }
+    },
+    expand() {
+      if (modal && modal.type === 'block') setModal(null);
+      setTimerView('full');
+    },
+  };
+
+  function setBlockStatus(blockId, st, force = false) {
     const block = data.blocks.find((b) => b.id === blockId);
     if (!block) return;
-    const next = block.status === st ? null : st;
+    const next = force ? st : block.status === st ? null : st;
     const prevBlocks = data.blocks;
     const prevTask = data.tasks.find((x) => x.id === block.taskId);
     const prevDone = prevTask ? !!prevTask.done : false;
@@ -591,6 +650,9 @@ function Planner({ userId, email }) {
           headerButtons
         )}
       </header>
+      {data.timer && timerView !== 'full' && (
+        <MiniBar data={data} onExpand={timer.expand} onPause={timer.pause} onResume={timer.resume} onStop={timer.stop} />
+      )}
 
       {notifyBanner && !tour && (
         <div className="banner">
@@ -634,7 +696,7 @@ function Planner({ userId, email }) {
       <main className="main">
         {(!isMobile || tab === 'table') && (
           <div className="ttwrap">
-          <NowCard data={data} today={today} nowSlot={nowSlot} onStatus={setBlockStatus} onShow={showNowItem} />
+          <NowCard data={data} today={today} nowSlot={nowSlot} onStatus={setBlockStatus} onShow={showNowItem} onPlay={timer.start} />
           <Timetable
             data={data}
             days={shownDays}
@@ -705,7 +767,22 @@ function Planner({ userId, email }) {
           onPlaced={reveal}
           today={today}
           nowSlot={nowSlot}
+          timer={timer}
         />
+      )}
+      {modal && modal.type === 'timerEnd' && (
+        <TimerEndSheet
+          data={data}
+          log={modal.log}
+          onStatus={(id, k) => {
+            closeModal();
+            setBlockStatus(id, k, true);
+          }}
+          onClose={closeModal}
+        />
+      )}
+      {data.timer && timerView === 'full' && (
+        <FocusScreen data={data} onMin={() => setTimerView('mini')} onPause={timer.pause} onResume={timer.resume} onStop={timer.stop} />
       )}
       {modal && modal.type === 'task' && (
         <TaskForm
@@ -765,6 +842,7 @@ function Planner({ userId, email }) {
           data={data}
           userId={userId}
           modal={modal ? modal.type : null}
+          timerView={data.timer ? timerView : null}
           hidden={!!carry}
           isMobile={isMobile}
           onStep={(t) => {
@@ -789,7 +867,17 @@ function Planner({ userId, email }) {
         </div>
       )}
 
-      <div className="toasts" style={toastBottom != null ? { bottom: toastBottom } : undefined} aria-live="polite">
+      <div
+        className="toasts"
+        style={
+          data.timer && timerView === 'full'
+            ? { top: 'max(72px, calc(env(safe-area-inset-top) + 60px))', bottom: 'auto' }
+            : toastBottom != null
+              ? { bottom: toastBottom }
+              : undefined
+        }
+        aria-live="polite"
+      >
         {toasts.map((t) => (
           <div key={t.id} className={'toast ' + t.type + (t.action ? ' has-action' : '')}>
             {t.text}

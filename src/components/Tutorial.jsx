@@ -73,7 +73,7 @@ function buildSteps(isMobile) {
       big: true,
       advance: (d, s) => d.fixedBlocks.length > s.fixed,
       title: '고정 일정 넣기',
-      text: '이름, 종류, 요일, 시간을 정하고 저장해 주세요. 종류를 학원으로 고르면 수업이 끝날 때 "미적 1회-복습"처럼 회차가 붙은 할 일을 추가할지 물어봐요.',
+      text: '이름, 종류, 색, 요일, 시간을 정하고 저장해 주세요. 색을 고르지 않으면 회색이에요. 종류를 학원으로 고르면 수업이 끝날 때 "미적 1회-복습"처럼 회차가 붙은 할 일을 추가할지 물어봐요.',
     },
     {
       id: 'lock',
@@ -124,23 +124,51 @@ function buildSteps(isMobile) {
       tab: 'table',
       advance: (d, s, env) => env.modal === 'block',
       title: '블록 열기',
-      text: '블록을 한 번 눌러 열어 주세요. 시간이나 메모를 고치고 진행 상태를 표시할 수 있어요.',
+      text: '블록을 한 번 눌러 열어 주세요. 시간이나 메모를 고치고, 타이머로 공부 시간을 잴 수 있어요.',
+    },
+    {
+      id: 'timer-start',
+      sel: ['.modal .tm-play'],
+      inModal: true,
+      advance: (d, s, env) => !!d.timer && env.timerView === 'full',
+      title: '타이머 시작하기',
+      text: '"공부 시작"을 눌러 주세요. 지금 할 일 카드의 재생 버튼으로도 바로 시작할 수 있어요.',
+    },
+    {
+      id: 'timer-pause',
+      sel: ['.focus [data-act="pause"]'],
+      advance: (d) => !!d.timer && d.timer.state === 'break',
+      title: '쉬기',
+      text: '공부하는 동안 시간이 크게 보여요. 잠깐 쉴 때는 "쉬기"를 눌러 주세요. 쉰 시간은 따로 재요.',
+    },
+    {
+      id: 'timer-resume',
+      sel: ['.focus [data-act="resume"]'],
+      advance: (d) => !!d.timer && d.timer.state === 'study',
+      title: '다시 시작하기',
+      text: '쉬는 동안에는 화면이 초록색이 돼요. 설정에서 정한 쉬는 시간이 지나면 알려 드려요. "다시 시작"을 눌러 주세요.',
+    },
+    {
+      id: 'timer-min',
+      sel: ['.focus [data-act="min"]'],
+      advance: (d, s, env) => env.timerView === 'mini',
+      title: '작게 보기',
+      text: '"작게 보기"를 누르면 시간표를 보면서 계속 잴 수 있어요. 앱을 닫거나 다른 기기에서 열어도 타이머는 이어져요.',
+    },
+    {
+      id: 'timer-stop',
+      sel: [T('timer-mini') + ' [aria-label="끝내기"]'],
+      advance: (d, s, env) => env.modal === 'timerEnd' || (!d.timer && !env.timerView),
+      title: '타이머 끝내기',
+      text: '위쪽 막대에서도 쉬기와 끝내기를 할 수 있어요. 끝내기 버튼을 눌러 주세요.',
     },
     {
       id: 'status',
-      sel: ['.modal .status-row'],
+      sel: ['.modal .es-sum', '.modal .status-row'],
       inModal: true,
       advance: (d, s) => d.blocks.some((b) => s.status[b.id] !== undefined && (b.status || null) !== s.status[b.id]),
       title: '진행 상태 표시하기',
-      text: '"다 했음", "조금 남음", "못 했음" 중 하나를 눌러 주세요. 블록 왼쪽에 초록, 노랑, 빨강으로 표시되고 통계에도 들어가요.',
-    },
-    {
-      id: 'block-close',
-      sel: [CLOSE],
-      inModal: true,
-      advance: closed,
-      title: '창 닫기',
-      text: '오른쪽 위 X를 눌러 창을 닫아 주세요. 못 한 일은 다음 날 처음 열 때 오늘 빈 시간에 넣을지 물어봐요.',
+      text: '공부한 시간과 쉰 시간이 정리돼요. "다 했음", "조금 남음", "못 했음" 중 하나를 눌러 주세요. 블록 왼쪽에 색으로 표시되고, 못 한 일은 다음 날 오늘 빈 시간에 넣을지 물어봐요.',
     },
     {
       id: 'now',
@@ -190,7 +218,7 @@ function buildSteps(isMobile) {
       inModal: true,
       advance: closed,
       title: '주간 통계',
-      text: '계획한 시간과 실제로 한 시간, 과목별과 요일별 공부 시간, 지난주와의 비교를 볼 수 있어요. 다 봤으면 X를 눌러 닫아 주세요.',
+      text: '계획한 시간과 실제로 한 시간, 과목별과 요일별 공부 시간을 볼 수 있어요. 타이머로 잰 기록은 집중한 시간, 쉰 시간, 한 번에 집중한 시간, 시간대별 집중으로 따로 정리돼요. 다 봤으면 X를 눌러 닫아 주세요.',
     },
     {
       id: 'notify',
@@ -247,7 +275,7 @@ function findTargets(sel) {
   return els;
 }
 
-export default function Tutorial({ data, isMobile, modal, userId, onDone, onStep, hidden }) {
+export default function Tutorial({ data, isMobile, modal, timerView, userId, onDone, onStep, hidden }) {
   const steps = useMemo(() => buildSteps(isMobile), [isMobile]);
   const [i, setI] = useState(0);
   const [snap, setSnap] = useState(() => makeSnapshot(data));
@@ -261,7 +289,7 @@ export default function Tutorial({ data, isMobile, modal, userId, onDone, onStep
   dataRef.current = data;
   const iRef = useRef(i);
   iRef.current = i;
-  const env = { modal: modal || null };
+  const env = { modal: modal || null, timerView: timerView || null };
 
   function go(n) {
     setNotifyMsg('');

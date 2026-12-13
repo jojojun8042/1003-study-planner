@@ -149,6 +149,22 @@ export default function Settings({ data, update, userId, email, onClose, toast, 
       </section>
 
       <section className="set-sec">
+        <h3>공부 타이머</h3>
+        <Field label="쉬는 시간" hint="쉬기를 누르고 이 시간이 지나면 다시 시작하라고 알려 드려요.">
+          <Select
+            title="쉬는 시간"
+            value={String((data.settings.timer && data.settings.timer.breakMin) || 10)}
+            onChange={(v) =>
+              update((d) => {
+                d.settings.timer = { ...d.settings.timer, breakMin: Number(v) };
+              })
+            }
+            options={[5, 10, 15, 20, 30].map((m) => ({ value: String(m), label: `${m}분` }))}
+          />
+        </Field>
+      </section>
+
+      <section className="set-sec">
         <h3>학원 할 일</h3>
         <p className="muted small">
           고정 일정의 종류를 학원으로 정하면, 수업이 끝날 때 "미적 3회-복습"처럼 회차가 붙은 할 일을 만들어요. 할 일 목록에만 넣고 시간표에는 넣지 않아요.
