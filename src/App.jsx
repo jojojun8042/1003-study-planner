@@ -15,6 +15,9 @@ import {
   itemsOnDate,
   conflictMessage,
   uid,
+  weekStartOf,
+  slotLabel,
+  josa,
 } from './lib/data.js';
 import { findConflicts } from './lib/layout.js';
 import {
@@ -27,7 +30,8 @@ import {
   isIOS,
   isStandalone,
 } from './lib/push.js';
-import { deadlineError } from './lib/blocks.js';
+import { startUpdateWatcher, consumeUpdatedFlag } from './lib/update.js';
+import { deadlineError, nearestFreeStart, splitAroundFixed, pushLaterBlocks, fixedOccupancy, durationLabel } from './lib/blocks.js';
 import Timetable from './components/Timetable.jsx';
 import BlockForm from './components/BlockForm.jsx';
 import TaskForm from './components/TaskForm.jsx';
@@ -104,6 +108,10 @@ function Planner({ userId, email }) {
   const [tour, setTour] = useState(false);
   const [installPrompt, setInstallPrompt] = useState(null);
   const [slide, setSlide] = useState(null);
+  const [carry, setCarry] = useState(null);
+  const [flashIds, setFlashIds] = useState([]);
+  const ttRef = useRef(null);
+  const carryRef = useRef(null);
   const [notifyBanner, setNotifyBanner] = useState(
     () => notificationSupported() && permission() === 'default' && !localStorage.getItem('sp:notifyAsked'),
   );
@@ -117,6 +125,14 @@ function Planner({ userId, email }) {
     const ms = action ? 6500 : type === 'warn' ? 4200 : 2600;
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), ms);
   }, []);
+
+  // 새 버전 자동 업데이트 (입력창, 튜토리얼, 끌기 중이 아닐 때만 새로고침)
+  const busyRef = useRef(false);
+  busyRef.current = !!modal || tour || !!carry;
+  useEffect(() => {
+    if (consumeUpdatedFlag()) setTimeout(() => toast('새 버전으로 업데이트했어요.'), 600);
+    return startUpdateWatcher(() => !busyRef.current && !document.querySelector('.blk.dragging'));
+  }, [toast]);
 
   // 이미 알림을 허용한 기기는 로그인할 때마다 조용히 서버 알림에 다시 등록한다
   useEffect(() => {
@@ -219,13 +235,46 @@ function Planner({ userId, email }) {
     setNotifyBanner(false);
   }
 
+  // 되돌리기용: 바꾸기 전 블록/고정 일정 상태를 저장해 두고 알림에 버튼을 단다
+  function undoAction(prev) {
+    return {
+      label: '되돌리기',
+      onClick: () =>
+        update((d) => {
+          d.blocks = structuredClone(prev.blocks);
+          d.fixedBlocks = structuredClone(prev.fixedBlocks);
+        }),
+    };
+  }
+
+  function isPastSlot(date, start) {
+    return date < today || (date === today && start < Math.floor(nowSlotPosition()));
+  }
+
   function changeItem(item, { date, start, end }) {
+    const prev = { blocks: data.blocks, fixedBlocks: data.fixedBlocks };
+    let note = '';
     if (item.kind === 'block') {
       const task = data.tasks.find((t) => t.id === item.taskId);
       const err = deadlineError(task, date);
       if (err) {
         toast(err, 'warn');
         return;
+      }
+      // 고정 일정 위에 놓으면 가장 가까운 빈 시간으로 붙인다
+      const occ = fixedOccupancy(data, date);
+      let hit = false;
+      for (let i = start; i < end; i++) if (occ[i]) hit = true;
+      if (hit) {
+        const len = end - start;
+        const s2 = nearestFreeStart(data, date, start, len);
+        let ok = s2 + len <= SLOTS;
+        for (let i = s2; i < s2 + len && ok; i++) if (occ[i]) ok = false;
+        if (ok) {
+          start = s2;
+          end = s2 + len;
+          note = '고정 일정과 겹쳐서 가장 가까운 빈 시간으로 옮겼어요.';
+        }
       }
     }
     const others = itemsOnDate(data, date);
@@ -243,36 +292,153 @@ function Planner({ userId, email }) {
         Object.assign(b, { date, start, end });
       }
     });
-    if (conflicts.length) toast(conflictMessage(conflicts), 'warn');
-    else if (item.kind === 'fixed') toast('고정 일정이 모든 주에서 함께 바뀌었어요.');
+    if (navigator.vibrate) navigator.vibrate(8);
+    let msg = note || (item.kind === 'fixed' ? '고정 일정이 모든 주에서 함께 바뀌었어요.' : `${formatDate(date)} ${slotLabel(start)}~${slotLabel(end)}로 옮겼어요.`);
+    if (conflicts.length) msg = conflictMessage(conflicts);
+    if (item.kind === 'block' && isPastSlot(date, start)) msg += ' 지난 시간이에요.';
+    toast(msg, conflicts.length || note ? 'warn' : 'info', undoAction(prev));
   }
 
+  // 할 일을 시간표에 놓기 (끌어다 놓기, 목록에서 들고 오기)
+  // - 필요한 시간만큼, 고정 일정은 피해서 나눠 넣는다
+  // - 그날 뒤쪽 할 일과 겹치면 뒤 일정을 모두 뒤로 민다
   function dropTask(taskId, date, slot) {
-    const err = deadlineError(data.tasks.find((t) => t.id === taskId), date);
+    const task = data.tasks.find((t) => t.id === taskId);
+    const err = deadlineError(task, date);
     if (err) {
       toast(err, 'warn');
       return;
     }
-    const start = Math.min(slot, SLOTS - 2);
-    const end = start + 2;
-    const conflicts = findConflicts(itemsOnDate(data, date), start, end, null);
+    const len = (task && task.duration) || 1;
+    const start = nearestFreeStart(data, date, Math.min(slot, SLOTS - 1), len);
+    const plan = splitAroundFixed(data, date, start, len);
+    if (!plan.segments.length) {
+      toast('그날은 고정 일정 때문에 넣을 자리가 없어요.', 'warn');
+      return;
+    }
+    const prev = { blocks: data.blocks, fixedBlocks: data.fixedBlocks };
+    const ids = plan.segments.map(() => uid());
+    let pushed = { moved: 0, overflow: 0 };
     update((d) => {
-      d.blocks.push({
-        id: uid(),
-        taskId,
-        date,
-        start,
-        end,
-        status: null,
-        notifyBefore: d.settings.notify.defaultBefore ?? null,
+      plan.segments.forEach((seg, i) => {
+        d.blocks.push({
+          id: ids[i],
+          taskId,
+          date,
+          start: seg.start,
+          end: seg.end,
+          status: null,
+          notifyBefore: d.settings.notify.defaultBefore ?? null,
+        });
       });
+      pushed = pushLaterBlocks(d, date, ids);
     });
-    toast(conflicts.length ? conflictMessage(conflicts) : '할 일을 시간표에 넣었어요.', conflicts.length ? 'warn' : 'info');
+    if (navigator.vibrate) navigator.vibrate(12);
+    flash(ids);
+    let msg = `${josa(task ? task.title : '할 일', '를', '을')} ${slotLabel(plan.segments[0].start)}에 넣었어요.`;
+    if (plan.segments.length > 1) msg = `고정 일정을 피해서 ${plan.segments.length}개로 나눠 넣었어요.`;
+    if (pushed.moved) msg += ` 뒤 일정 ${pushed.moved}개를 뒤로 밀었어요.`;
+    if (pushed.overflow) msg += ` ${pushed.overflow}개는 하루 안에 다 못 밀어서 겹쳐 있어요.`;
+    if (plan.leftover) msg += ` 하루가 끝나서 ${durationLabel(plan.leftover)}은 못 넣었어요.`;
+    if (isPastSlot(date, plan.segments[0].start)) msg += ' 지난 시간이에요.';
+    toast(msg, pushed.overflow || plan.leftover ? 'warn' : 'info', undoAction(prev));
   }
 
   function placeTask(taskId) {
     setTab('table');
-    openNewBlock({ taskId });
+    const task = data.tasks.find((t) => t.id === taskId);
+    const date = isMobile ? week[mobileDay] : week.includes(today) ? today : week[0];
+    const r = defaultRange(date);
+    const len = task && task.duration ? task.duration : r.end - r.start;
+    openNewBlock({ taskId, date, start: r.start, end: Math.min(SLOTS, r.start + len) });
+  }
+
+  function flash(ids) {
+    setFlashIds(ids);
+    setTimeout(() => setFlashIds([]), 3400);
+  }
+
+  // 블록을 만든 뒤 그 날짜로 시간표를 옮기고 블록을 보여준다
+  function reveal(date, start, ids) {
+    setModal(null);
+    setTab('table');
+    const ws = weekStartOf(date);
+    if (ws !== weekStart) slideTo(ws > weekStart ? 'next' : 'prev');
+    setWeekStart(ws);
+    setMobileDay(weekdayIndex(date));
+    flash(ids || []);
+    setTimeout(() => ttRef.current && ttRef.current.scrollToSlot(start), 80);
+  }
+
+  function toggleLock(fixedId) {
+    const fb = data.fixedBlocks.find((x) => x.id === fixedId);
+    if (!fb) return;
+    const nowLocked = fb.locked !== false;
+    update((d) => {
+      const x = d.fixedBlocks.find((y) => y.id === fixedId);
+      if (x) x.locked = !nowLocked;
+    });
+    toast(nowLocked ? '잠금을 풀었어요. 이제 옮기거나 길이를 바꿀 수 있어요.' : '다시 잠갔어요.');
+  }
+
+  function swipeDay(dir) {
+    if (dir === 'next') {
+      if (mobileDay === 6) {
+        slideTo('next');
+        setWeekStart((w) => addDays(w, 7));
+        setMobileDay(0);
+      } else pickDay(mobileDay + 1);
+    } else if (mobileDay === 0) {
+      slideTo('prev');
+      setWeekStart((w) => addDays(w, -7));
+      setMobileDay(6);
+    } else pickDay(mobileDay - 1);
+  }
+
+  // 할 일 목록의 "시간표에 넣기/추가하기" 버튼을 누른 채로 끌어서 바로 배치
+  function startCarry(taskId, e) {
+    const task = data.tasks.find((t) => t.id === taskId);
+    if (!task || task.done || carryRef.current) return;
+    if (e.button !== undefined && e.button !== 0) return;
+    const len = task.duration || 1;
+    const st = { taskId, len, pointerId: e.pointerId, x0: e.clientX, y0: e.clientY, t0: Date.now(), moved: false };
+    carryRef.current = st;
+    if (isMobile) setTab('table');
+    setCarry({ taskId, len, x: e.clientX, y: e.clientY, title: task.title });
+    const blockScroll = (ev) => ev.preventDefault();
+    const move = (ev) => {
+      if (ev.pointerId !== st.pointerId) return;
+      if (Math.hypot(ev.clientX - st.x0, ev.clientY - st.y0) > 8) st.moved = true;
+      setCarry((c) => c && { ...c, x: ev.clientX, y: ev.clientY });
+      if (ttRef.current) ttRef.current.autoScroll(ev.clientY);
+    };
+    const end = (ev) => {
+      if (ev.pointerId !== st.pointerId) return;
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', end);
+      window.removeEventListener('pointercancel', end);
+      window.removeEventListener('touchmove', blockScroll);
+      carryRef.current = null;
+      setCarry(null);
+      if (ev.type === 'pointercancel') return;
+      const quick = !st.moved && Date.now() - st.t0 < 350;
+      if (quick) {
+        placeTask(taskId);
+        return;
+      }
+      const pt = ttRef.current ? ttRef.current.pointToSlot(ev.clientX, ev.clientY, len) : null;
+      if (!pt) {
+        if (st.moved) toast('시간표 위에서 손을 떼야 넣을 수 있어요.', 'warn');
+        else placeTask(taskId);
+        return;
+      }
+      dropTask(taskId, pt.date, pt.start);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', end);
+    window.addEventListener('pointercancel', end);
+    window.addEventListener('touchmove', blockScroll, { passive: false });
+    if (navigator.vibrate) navigator.vibrate(10);
   }
 
   const closeModal = () => setModal(null);
@@ -379,6 +545,12 @@ function Planner({ userId, email }) {
             }
             onChangeItem={changeItem}
             onDropTask={dropTask}
+            onToggleLock={toggleLock}
+            onLockedDrag={() => toast('고정 일정은 잠겨 있어요. 오른쪽 위 자물쇠를 눌러 잠금을 풀어 주세요.', 'warn')}
+            onSwipe={swipeDay}
+            carry={carry}
+            flashIds={flashIds}
+            ref={ttRef}
             slideDir={slide ? slide.dir : null}
           />
         )}
@@ -392,6 +564,7 @@ function Planner({ userId, email }) {
             onNewTask={() => setModal({ type: 'task', taskId: null })}
             onEditTask={(id) => setModal({ type: 'task', taskId: id })}
             onPlaceTask={placeTask}
+            onCarryStart={startCarry}
           />
         )}
       </main>
@@ -422,7 +595,10 @@ function Planner({ userId, email }) {
           init={modal.init}
           toast={toast}
           onClose={closeModal}
-          onReinsert={(taskId) => openNewBlock({ taskId })}
+          onReinsert={(taskId) => placeTask(taskId)}
+          onPlaced={reveal}
+          today={today}
+          nowSlot={nowSlot}
         />
       )}
       {modal && modal.type === 'task' && (
@@ -431,9 +607,11 @@ function Planner({ userId, email }) {
           update={update}
           taskId={modal.taskId}
           today={today}
+          nowSlot={nowSlot}
           toast={toast}
           onClose={closeModal}
           onPlace={placeTask}
+          onPlaced={reveal}
         />
       )}
       {modal && modal.type === 'subjects' && (
@@ -480,6 +658,12 @@ function Planner({ userId, email }) {
             }
           }}
         />
+      )}
+
+      {carry && (
+        <div className="carry-chip" style={{ left: carry.x, top: carry.y }}>
+          {carry.title} · {durationLabel(carry.len)}
+        </div>
       )}
 
       <div className={'toasts' + (modal ? ' at-top' : '')} aria-live="polite">

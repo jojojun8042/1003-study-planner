@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import Modal from './Modal.jsx';
-import { Field, TimeRange, SubjectSelect, CategorySelect, Check } from './Fields.jsx';
+import { Field, TimeRange, SubjectSelect, CategorySelect, Check, DurationSelect } from './Fields.jsx';
 import {
   DAY_NAMES,
   NOTIFY_OPTIONS,
@@ -13,15 +13,26 @@ import {
   formatDate,
   slotLabel,
   conflictMessage,
+  diffDays,
+  SLOTS,
 } from '../lib/data.js';
 import { findConflicts } from '../lib/layout.js';
-import { completeAndCompact, deadlineError, blocksAfterDeadline } from '../lib/blocks.js';
+import {
+  completeAndCompact,
+  deadlineError,
+  blocksAfterDeadline,
+  duplicateTask,
+  splitAroundFixed,
+  nearestFreeStart,
+  findEarliestFree,
+  durationLabel,
+} from '../lib/blocks.js';
 
 // init 형식
 // { mode: 'new', date, start, end, kind?, taskId? }
 // { mode: 'edit-block', blockId }
 // { mode: 'edit-fixed', fixedId, date }
-export default function BlockForm({ data, update, init, onClose, toast, onReinsert }) {
+export default function BlockForm({ data, update, init, onClose, toast, onReinsert, onPlaced, today, nowSlot }) {
   const block = init.mode === 'edit-block' ? data.blocks.find((b) => b.id === init.blockId) : null;
   const fixed = init.mode === 'edit-fixed' ? data.fixedBlocks.find((f) => f.id === init.fixedId) : null;
   const baseTask = block
@@ -54,12 +65,13 @@ export default function BlockForm({ data, update, init, onClose, toast, onReinse
       title: baseTask ? baseTask.title : '',
       subjectId: baseTask ? baseTask.subjectId || '' : firstSubject ? firstSubject.id : '',
       categoryId: baseTask ? baseTask.categoryId || '' : data.categories[0] ? data.categories[0].id : '',
-      deadline: baseTask ? baseTask.deadline || '' : date,
+      deadline: baseTask ? baseTask.deadline || '' : addDays(date, 7),
+      duration: baseTask ? baseTask.duration || null : null,
       memo: baseTask ? baseTask.memo || '' : '',
       aiData: baseTask ? !!baseTask.aiData : !!data.settings.aiDefault,
       date,
       start: block ? block.start : init.start,
-      end: block ? block.end : init.end,
+      end: block ? block.end : baseTask && baseTask.duration ? Math.min(SLOTS, init.start + baseTask.duration) : init.end,
       notify: block
         ? block.notifyBefore == null
           ? ''
@@ -101,8 +113,52 @@ export default function BlockForm({ data, update, init, onClose, toast, onReinse
         deadline: t.deadline || f.date,
         memo: t.memo || '',
         aiData: !!t.aiData,
+        duration: t.duration || null,
+        ...(t.duration && !block ? { end: Math.min(SLOTS, f.start + t.duration) } : {}),
       });
     }
+  }
+
+  const isNewTask = !block && taskChoice === 'new';
+  const placingNew = kind === 'task' && !block;
+
+  // 새 블록: 고정 일정과 겹치면 나눠서 넣는다
+  const plan = useMemo(() => {
+    if (!placingNew || f.end <= f.start) return null;
+    const len = f.end - f.start;
+    const start = nearestFreeStart(data, f.date, f.start, len);
+    return { start, ...splitAroundFixed(data, f.date, start, len) };
+  }, [placingNew, data, f.date, f.start, f.end]);
+
+  // 시작 시간을 바꾸면 끝 시간이 필요한 시간만큼 따라간다
+  function changeRange(start, end) {
+    if (kind === 'task' && start !== f.start) {
+      const len = f.duration || f.end - f.start;
+      set({ start, end: Math.min(SLOTS, start + len) });
+      return;
+    }
+    set({ start, end });
+  }
+
+  function changeDuration(v) {
+    set({ duration: v, ...(v && !block ? { end: Math.min(SLOTS, f.start + v) } : {}) });
+  }
+
+  // 새 할 일이면 날짜를 바꿀 때 마감일도 같은 만큼 움직인다
+  function changeDate(date) {
+    if (!date) return;
+    if (isNewTask && f.deadline) set({ date, deadline: addDays(date, diffDays(f.date, f.deadline)) });
+    else set({ date });
+  }
+
+  function nearestFree() {
+    const len = f.end - f.start;
+    const from = today && f.date < today ? today : f.date;
+    const r = findEarliestFree(data, from < today ? today : from, f.deadline || addDays(from, 7), len, nowSlot, today, block ? block.id : null);
+    if (!r) return setError('마감일 전까지 비어 있는 시간이 없어요.');
+    setError('');
+    if (isNewTask) set({ date: r.date, start: r.start, end: r.end, deadline: addDays(r.date, diffDays(f.date, f.deadline)) });
+    else set({ date: r.date, start: r.start, end: r.end });
   }
 
   function save() {
@@ -146,13 +202,19 @@ export default function BlockForm({ data, update, init, onClose, toast, onReinse
     }
 
     if (!f.deadline) return setError('마감일을 입력해 주세요.');
+    const dup = duplicateTask(data, title, block ? block.taskId : taskChoice !== 'new' ? taskChoice : null);
+    if (dup) return setError(`아직 끝나지 않은 '${dup.title}' 할 일이 이미 있어요. 위의 "할 일 선택"에서 그 할 일을 골라 이어서 넣거나 이름을 바꿔 주세요.`);
+    if (plan && !plan.segments.length) return setError('그날은 고정 일정 때문에 넣을 자리가 없어요.');
     const dErr = deadlineError({ deadline: f.deadline }, f.date);
     if (dErr) return setError(dErr);
     const blockId = block ? block.id : uid();
+    const newIds = plan ? plan.segments.map((_, i) => (i === 0 ? blockId : uid())) : [blockId];
     const existingTaskId = block ? block.taskId : taskChoice !== 'new' ? taskChoice : null;
     const late = existingTaskId ? blocksAfterDeadline(data, existingTaskId, f.deadline, blockId) : 0;
     if (late) return setError(`같은 할 일의 다른 블록 ${late}개가 마감일 뒤에 있어요. 마감일을 늦추거나 그 블록을 먼저 옮겨 주세요.`);
-    const conflicts = findConflicts(itemsOnDate(data, f.date), f.start, f.end, `b:${blockId}`);
+    const conflicts = plan
+      ? plan.segments.flatMap((seg) => findConflicts(itemsOnDate(data, f.date), seg.start, seg.end, null))
+      : findConflicts(itemsOnDate(data, f.date), f.start, f.end, `b:${blockId}`);
     const taskId = block ? block.taskId : taskChoice !== 'new' ? taskChoice : null;
     const newTaskId = taskId || uid();
     update((d) => {
@@ -169,17 +231,31 @@ export default function BlockForm({ data, update, init, onClose, toast, onReinse
         memo: f.memo,
         aiData: f.aiData,
       });
-      let b = d.blocks.find((x) => x.id === blockId);
-      if (!b) {
-        b = { id: blockId, taskId: newTaskId, status: null };
-        d.blocks.push(b);
+      task.duration = f.duration;
+      if (block) {
+        const b = d.blocks.find((x) => x.id === blockId);
+        if (b) Object.assign(b, { date: f.date, start: f.start, end: f.end, notifyBefore });
+      } else {
+        plan.segments.forEach((seg, i) => {
+          d.blocks.push({
+            id: newIds[i],
+            taskId: newTaskId,
+            date: f.date,
+            start: seg.start,
+            end: seg.end,
+            status: null,
+            notifyBefore,
+          });
+        });
       }
-      Object.assign(b, { date: f.date, start: f.start, end: f.end, notifyBefore });
       d.settings.aiDefault = f.aiData;
     });
-    if (conflicts.length) toast(conflictMessage(conflicts), 'warn');
+    if (!block && plan.segments.length > 1) {
+      toast(`고정 일정을 피해서 ${plan.segments.length}개로 나눠 넣었어요.` + (plan.leftover ? ` 하루가 끝나서 ${durationLabel(plan.leftover)}은 못 넣었어요.` : ''));
+    } else if (conflicts.length) toast(conflictMessage(conflicts), 'warn');
     else toast(block ? '블록을 수정했어요.' : '블록을 추가했어요.');
-    onClose();
+    if (!block && onPlaced) onPlaced(f.date, plan.segments[0].start, newIds);
+    else onClose();
   }
 
   function setStatus(st) {
@@ -323,9 +399,10 @@ export default function BlockForm({ data, update, init, onClose, toast, onReinse
         <>
           <SubjectSelect data={data} update={update} value={f.subjectId} onChange={(v) => set({ subjectId: v })} />
           <CategorySelect data={data} value={f.categoryId} onChange={(v) => set({ categoryId: v })} />
+          <DurationSelect value={f.duration} onChange={changeDuration} hint="시작 시간을 고르면 끝 시간이 이 길이에 맞춰져요." />
           <div className="row2">
             <Field label="날짜">
-              <input type="date" value={f.date} onChange={(e) => e.target.value && set({ date: e.target.value })} />
+              <input type="date" value={f.date} onChange={(e) => changeDate(e.target.value)} />
             </Field>
             <Field label="마감일">
               <input type="date" value={f.deadline} onChange={(e) => set({ deadline: e.target.value })} />
@@ -349,7 +426,29 @@ export default function BlockForm({ data, update, init, onClose, toast, onReinse
         </Field>
       )}
 
-      <TimeRange start={f.start} end={f.end} onChange={(start, end) => set({ start, end })} />
+      <TimeRange start={f.start} end={f.end} onChange={changeRange} />
+      {kind === 'task' && (
+        <div className="row-btns">
+          <button type="button" className="btn small" onClick={nearestFree}>가장 가까운 빈 시간</button>
+        </div>
+      )}
+      {kind === 'task' && f.duration && f.end - f.start !== f.duration && (
+        <p className="warn-text">
+          필요한 시간({durationLabel(f.duration)})과 블록 길이({durationLabel(f.end - f.start)})가 달라요. 그래도 저장할 수 있어요.
+        </p>
+      )}
+      {plan && plan.segments.length > 1 && (
+        <p className="plan-preview">
+          고정 일정과 겹쳐서 나눠 넣어요: {plan.segments.map((x) => `${slotLabel(x.start)}~${slotLabel(x.end)}`).join(', ')}
+        </p>
+      )}
+      {plan && plan.segments.length === 1 && plan.start !== f.start && (
+        <p className="plan-preview">고정 일정과 겹쳐서 {slotLabel(plan.segments[0].start)}~{slotLabel(plan.segments[0].end)}에 넣어요.</p>
+      )}
+      {plan && plan.leftover > 0 && <p className="warn-text">하루가 끝나서 {durationLabel(plan.leftover)}은 들어가지 않아요.</p>}
+      {kind === 'task' && today && (f.date < today || (f.date === today && f.start < Math.floor(nowSlot))) && (
+        <p className="warn-text">지난 시간이에요. 그래도 넣을 수는 있어요.</p>
+      )}
 
       <Field label="알림">
         <select value={f.notify} onChange={(e) => set({ notify: e.target.value })}>

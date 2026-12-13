@@ -135,3 +135,33 @@ export function Check({ checked, onChange, children }) {
     </label>
   );
 }
+
+// 필요한 시간 (30분 단위)
+export function DurationSelect({ value, onChange, hint }) {
+  return (
+    <Field label="필요한 시간" hint={hint}>
+      <select value={value || ''} onChange={(e) => onChange(e.target.value === '' ? null : Number(e.target.value))}>
+        <option value="">정하지 않음</option>
+        {Array.from({ length: 16 }, (_, i) => i + 1).map((n) => (
+          <option key={n} value={n}>
+            {Math.floor(n / 2) ? `${Math.floor(n / 2)}시간` : ''}
+            {Math.floor(n / 2) && n % 2 ? ' ' : ''}
+            {n % 2 ? '30분' : ''}
+          </option>
+        ))}
+      </select>
+    </Field>
+  );
+}
+
+export function StartSelect({ value, onChange, label = '시작 시간' }) {
+  return (
+    <Field label={label}>
+      <select value={value} onChange={(e) => onChange(Number(e.target.value))}>
+        {Array.from({ length: SLOTS }, (_, i) => (
+          <option key={i} value={i}>{slotOptionLabel(i)}</option>
+        ))}
+      </select>
+    </Field>
+  );
+}

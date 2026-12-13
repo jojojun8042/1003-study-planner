@@ -10,7 +10,7 @@ function dday(today, deadline) {
   return { text: `D-${n}`, cls: n <= 2 ? 'soon' : '' };
 }
 
-export default function TaskPanel({ data, update, today, isMobile, onNewTask, onEditTask, onPlaceTask, toast }) {
+export default function TaskPanel({ data, update, today, isMobile, onNewTask, onEditTask, onPlaceTask, onCarryStart, toast }) {
   const [subject, setSubject] = useState('');
   const [category, setCategory] = useState('');
   const [showDone, setShowDone] = useState(false);
@@ -116,7 +116,14 @@ export default function TaskPanel({ data, update, today, isMobile, onNewTask, on
                 </div>
               </div>
               {!t.done && (
-                <button className="btn small" onClick={() => onPlaceTask(t.id)}>
+                <button
+                  className="btn small task-carry"
+                  onPointerDown={(e) => onCarryStart(t.id, e)}
+                  onClick={(e) => {
+                    if (e.detail === 0) onPlaceTask(t.id); // 키보드로 누른 경우
+                  }}
+                  title="누른 채로 끌면 시간표에 바로 놓을 수 있어요"
+                >
                   {blocks.length ? '시간표에 추가하기' : '시간표에 넣기'}
                 </button>
               )}

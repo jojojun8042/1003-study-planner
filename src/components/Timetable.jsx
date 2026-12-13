@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import {
   SLOTS,
   DAY_NAMES,
@@ -16,20 +16,30 @@ import { layoutDay } from '../lib/layout.js';
 import { taskDrag } from '../lib/dnd.js';
 
 const LONG_PRESS_MS = 380;
+// 탭을 오가도 시간표 스크롤 위치를 기억한다
+const savedScroll = { top: null, rowH: 0 };
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
-export default function Timetable({
-  data,
-  days,
-  today,
-  rowH,
-  isMobile,
-  onTapEmpty,
-  onOpenItem,
-  onChangeItem,
-  onDropTask,
-  slideDir,
-}) {
+const Timetable = forwardRef(function Timetable(
+  {
+    data,
+    days,
+    today,
+    rowH,
+    isMobile,
+    onTapEmpty,
+    onOpenItem,
+    onChangeItem,
+    onDropTask,
+    onToggleLock,
+    onLockedDrag,
+    onSwipe,
+    carry,
+    flashIds,
+    slideDir,
+  },
+  ref,
+) {
   const scrollRef = useRef(null);
   const colsRef = useRef(null);
   const drag = useRef(null);
@@ -39,20 +49,78 @@ export default function Timetable({
 
   // 이벤트 핸들러가 항상 최신 값을 보도록
   const live = useRef({});
-  live.current = { days, rowH, onTapEmpty, onOpenItem, onChangeItem };
+  live.current = { days, rowH, onTapEmpty, onOpenItem, onChangeItem, onLockedDrag, onSwipe };
+
+  // App에서 쓰는 기능: 손가락 위치 → 날짜/칸, 자동 스크롤, 특정 시간으로 스크롤
+  useImperativeHandle(ref, () => ({
+    pointToSlot(x, y, len = 1) {
+      const el = colsRef.current;
+      const sc = scrollRef.current;
+      if (!el || !sc) return null;
+      const r = el.getBoundingClientRect();
+      const v = sc.getBoundingClientRect();
+      if (x < r.left || x > r.right || y < Math.max(r.top, v.top) || y > Math.min(r.bottom, v.bottom)) return null;
+      const n = live.current.days.length;
+      const dayIdx = clamp(Math.floor(((x - r.left) / r.width) * n), 0, n - 1);
+      const start = clamp(Math.floor((y - r.top) / live.current.rowH), 0, SLOTS - len);
+      return { date: live.current.days[dayIdx], dayIdx, start };
+    },
+    autoScroll(y) {
+      autoScroll(y);
+    },
+    scrollToSlot(slot) {
+      const el = scrollRef.current;
+      if (el) el.scrollTo({ top: Math.max(0, slot - 2) * live.current.rowH, behavior: 'smooth' });
+    },
+  }));
+
+  // 폰: 시간표를 좌우로 밀면 다음 날/전날
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el || !isMobile) return;
+    let st = null;
+    const onStart = (e) => {
+      if (e.touches.length !== 1) return (st = null);
+      st = { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now() };
+    };
+    const onEnd = (e) => {
+      if (!st) return;
+      const d = drag.current;
+      const t = e.changedTouches[0];
+      const dx = t.clientX - st.x;
+      const dy = t.clientY - st.y;
+      const fast = Date.now() - st.t < 700;
+      st = null;
+      if (d && d.active) return;
+      if (fast && Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.8) {
+        live.current.onSwipe && live.current.onSwipe(dx < 0 ? 'next' : 'prev');
+      }
+    };
+    el.addEventListener('touchstart', onStart, { passive: true });
+    el.addEventListener('touchend', onEnd, { passive: true });
+    return () => {
+      el.removeEventListener('touchstart', onStart);
+      el.removeEventListener('touchend', onEnd);
+    };
+  }, [isMobile]);
 
   useEffect(() => {
     const t = setInterval(() => setNow(nowSlotPosition()), 30000);
     return () => clearInterval(t);
   }, []);
 
-  // 처음 열 때 현재 시간 근처로 스크롤
+  // 처음 열 때는 현재 시간 근처(오늘이 없으면 07:00)로, 탭을 오갔다 돌아오면 보던 위치로 스크롤
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
-    const target = days.includes(today) ? now - 2 : 3;
-    el.scrollTop = Math.max(0, target) * rowH;
-    // 처음 한 번만
+    if (savedScroll.top != null && savedScroll.rowH === rowH) el.scrollTop = savedScroll.top;
+    else el.scrollTop = Math.max(0, days.includes(today) ? now - 2 : 4) * rowH;
+    const onScroll = () => {
+      savedScroll.top = el.scrollTop;
+      savedScroll.rowH = rowH;
+    };
+    el.addEventListener('scroll', onScroll, { passive: true });
+    return () => el.removeEventListener('scroll', onScroll);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -165,6 +233,12 @@ export default function Timetable({
     if (d.type === 'create') {
       const b = clamp(slotAt(y), 0, SLOTS - 1);
       g = { create: true, dayIdx: d.dayIdx, start: Math.min(d.slot0, b), end: Math.max(d.slot0, b) + 1 };
+    } else if (d.type === 'locked') {
+      if (!d.warned) {
+        d.warned = true;
+        live.current.onLockedDrag && live.current.onLockedDrag();
+      }
+      return;
     } else {
       const it = d.item;
       if (d.type === 'move') {
@@ -227,6 +301,7 @@ export default function Timetable({
       if (dist <= 8) tap(d);
       return;
     }
+    if (d.type === 'locked' && d.moved) return;
     const g = d.cur;
     if (!d.moved || !g) {
       tap(d);
@@ -257,6 +332,27 @@ export default function Timetable({
 
   const todayIdx = days.indexOf(today);
   const handle = isMobile ? 11 : 7;
+
+  // 할 일 목록에서 들고 온 블록이 놓일 자리
+  let carryPreview = null;
+  if (carry && colsRef.current) {
+    const task = lookups.tasks[carry.taskId];
+    const r = colsRef.current.getBoundingClientRect();
+    if (task && carry.x >= r.left && carry.x <= r.right && carry.y >= r.top && carry.y <= r.bottom) {
+      const n = days.length;
+      const dayIdx = clamp(Math.floor(((carry.x - r.left) / r.width) * n), 0, n - 1);
+      const start = clamp(Math.floor((carry.y - r.top) / rowH), 0, SLOTS - carry.len);
+      const subj = lookups.subjects[task.subjectId];
+      carryPreview = {
+        dayIdx,
+        start,
+        len: carry.len,
+        title: task.title,
+        color: subj ? subj.color : NO_SUBJECT_COLOR,
+        invalid: !!(task.deadline && days[dayIdx] > task.deadline),
+      };
+    }
+  }
 
   return (
     <div className="tt" ref={scrollRef} data-tour="timetable" onContextMenu={(e) => e.preventDefault()}>
@@ -293,12 +389,13 @@ export default function Timetable({
                 onDragOver={(e) => {
                   if (!e.dataTransfer.types.includes('text/task-id')) return;
                   e.preventDefault();
-                  const start = Math.min(clamp(slotAt(e.clientY), 0, SLOTS - 1), SLOTS - 2);
                   const task = taskDrag.taskId ? lookups.tasks[taskDrag.taskId] : null;
+                  const dlen = (task && task.duration) || 1;
+                  const start = clamp(slotAt(e.clientY), 0, SLOTS - dlen);
                   const subj = task && lookups.subjects[task.subjectId];
                   const invalid = !!(task && task.deadline && days[i] > task.deadline);
                   if (!dropGhost || dropGhost.dayIdx !== i || dropGhost.start !== start) {
-                    setDropGhost({ dayIdx: i, start, end: start + 2, color: subj ? subj.color : NO_SUBJECT_COLOR, invalid, title: task ? task.title : '' });
+                    setDropGhost({ dayIdx: i, start, end: start + dlen, color: subj ? subj.color : NO_SUBJECT_COLOR, invalid, title: task ? task.title : '' });
                   }
                 }}
                 onDrop={(e) => {
@@ -317,10 +414,20 @@ export default function Timetable({
                     rowH={rowH}
                     handle={handle}
                     lookups={lookups}
+                    flash={!!(flashIds && flashIds.includes(it.id))}
+                    onToggleLock={onToggleLock}
                     onDown={(e, part) => {
                       e.stopPropagation();
+                      const fb = it.kind === 'fixed' ? lookups.fixed[it.id] : null;
+                      const locked = fb && fb.locked !== false;
                       begin(e, {
-                        type: part === 'top' ? 'resize-top' : part === 'bottom' ? 'resize-bottom' : 'move',
+                        type: locked
+                          ? 'locked'
+                          : part === 'top'
+                            ? 'resize-top'
+                            : part === 'bottom'
+                              ? 'resize-bottom'
+                              : 'move',
                         item: it,
                         dayIdx: i,
                       });
@@ -347,6 +454,20 @@ export default function Timetable({
                     {dropGhost.invalid ? '마감일 뒤예요' : `${dropGhost.title} ${slotLabel(dropGhost.start)}~${slotLabel(dropGhost.end)}`}
                   </div>
                 )}
+                {carryPreview && carryPreview.dayIdx === i && (
+                  <div
+                    className={'tt-drop carry' + (carryPreview.invalid ? ' invalid' : '')}
+                    style={{
+                      top: carryPreview.start * rowH + 1,
+                      height: carryPreview.len * rowH - 2,
+                      background: carryPreview.invalid ? undefined : carryPreview.color,
+                    }}
+                  >
+                    {carryPreview.invalid
+                      ? '마감일 뒤예요'
+                      : `${carryPreview.title} ${slotLabel(carryPreview.start)}~${slotLabel(carryPreview.start + carryPreview.len)}`}
+                  </div>
+                )}
                 {i === todayIdx && now >= 0 && now < SLOTS && (
                   <div className="tt-now" style={{ top: now * rowH }} />
                 )}
@@ -357,16 +478,30 @@ export default function Timetable({
       </div>
     </div>
   );
-}
+});
 
-function BlockView({ it, rowH, handle, lookups, onDown }) {
+export default Timetable;
+
+const LockIcon = ({ open }) => (
+  <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+    <rect x="2.2" y="5.2" width="7.6" height="5.6" rx="1.3" fill="currentColor" stroke="none" />
+    {open ? <path d="M4 5.2V3.6a2 2 0 0 1 3.9-.6" /> : <path d="M4 5.2V3.8a2 2 0 0 1 4 0v1.4" />}
+  </svg>
+);
+
+function BlockView({ it, rowH, handle, lookups, onDown, flash, onToggleLock }) {
   const len = it.end - it.start;
   const height = len * rowH - 2;
   let bg = FIXED_COLOR;
   let cat = '';
   let subject = '';
+  let memo = '';
+  const fb = it.kind === 'fixed' ? lookups.fixed[it.id] : null;
+  const locked = !!fb && fb.locked !== false;
+  if (fb) memo = fb.memo || '';
   if (it.kind === 'block') {
     const task = lookups.tasks[it.taskId];
+    memo = (task && task.memo) || '';
     const subj = task && lookups.subjects[task.subjectId];
     bg = subj ? subj.color : NO_SUBJECT_COLOR;
     subject = subj ? subj.name : '';
@@ -382,6 +517,8 @@ function BlockView({ it, rowH, handle, lookups, onDown }) {
     it.invalid ? 'invalid' : '',
     len === 1 ? 'short' : '',
     it.cols > 1 ? 'split' : '',
+    flash ? 'flash' : '',
+    locked ? 'locked' : '',
   ].join(' ');
 
   return (
@@ -411,10 +548,34 @@ function BlockView({ it, rowH, handle, lookups, onDown }) {
             {it.kind === 'fixed' ? ' · 고정' : ''}
           </div>
         )}
+        {memo && len >= 3 && <div className="blk-memo">{memo}</div>}
         {it.status && len >= 2 && <div className="blk-status">{STATUS[it.status].label}</div>}
       </div>
-      <div className="blk-h h-top" style={{ height: handle }} onPointerDown={(e) => onDown(e, 'top')} />
-      <div className="blk-h h-bottom" style={{ height: handle }} onPointerDown={(e) => onDown(e, 'bottom')} />
+      {it.dragging && (
+        <div className="blk-drag-time">
+          {slotLabel(it.start)}~{slotLabel(it.end)}
+        </div>
+      )}
+      {fb && (
+        <button
+          className={'blk-lock' + (locked ? '' : ' open')}
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation();
+            onToggleLock(it.id);
+          }}
+          aria-label={locked ? '잠금 풀기' : '잠그기'}
+          title={locked ? '잠금을 풀면 옮기거나 길이를 바꿀 수 있어요' : '다시 잠그기'}
+        >
+          <LockIcon open={!locked} />
+        </button>
+      )}
+      {!locked && (
+        <>
+          <div className="blk-h h-top" style={{ height: handle }} onPointerDown={(e) => onDown(e, 'top')} />
+          <div className="blk-h h-bottom" style={{ height: handle }} onPointerDown={(e) => onDown(e, 'bottom')} />
+        </>
+      )}
     </div>
   );
 }

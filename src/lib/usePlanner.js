@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { loadData, saveData } from './storage.js';
+import { loadData, saveData, subscribeData } from './storage.js';
 
 // 데이터 불러오기 + 변경 시 자동 저장(0.7초 뒤)
 export function usePlanner(userId, enabled) {
@@ -49,6 +49,18 @@ export function usePlanner(userId, enabled) {
   useEffect(() => {
     retryRef.current = flush;
   }, [flush]);
+
+  // 실시간 동기화: 다른 기기에서 저장하면 바로 화면에 반영한다
+  useEffect(() => {
+    if (!enabled) return;
+    return subscribeData(userId, (remote) => {
+      if (dirty.current) return;
+      const cur = latest.current;
+      if (cur && JSON.stringify(cur) === JSON.stringify(remote)) return;
+      latest.current = remote;
+      setData(remote);
+    });
+  }, [enabled, userId]);
 
   // 다른 기기에서 바꾼 내용을 반영하기 위해 화면에 돌아올 때 다시 불러온다
   useEffect(() => {
