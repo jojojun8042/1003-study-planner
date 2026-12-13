@@ -25,6 +25,13 @@ export default function Settings({ data, update, userId, email, onClose, toast, 
   const ios = isIOS();
   const standalone = isStandalone();
 
+  const ac = data.settings.academy || {};
+  const setAcademy = (p) =>
+    update((d) => {
+      d.settings.academy = { ...d.settings.academy, ...p };
+    });
+  const academyCount = data.fixedBlocks.filter((f) => f.type === 'academy').length;
+
   const setNotify = (p) =>
     update((d) => {
       d.settings.notify = { ...d.settings.notify, ...p };
@@ -139,6 +146,22 @@ export default function Settings({ data, update, userId, email, onClose, toast, 
             <ClockField label="아침 요약 알림 시각" value={n.morningTime} onChange={(v) => setNotify({ morningTime: v })} />
           </div>
         </div>
+      </section>
+
+      <section className="set-sec">
+        <h3>학원 할 일</h3>
+        <p className="muted small">
+          고정 일정의 종류를 학원으로 정하면, 수업이 끝날 때 "미적 3회-복습"처럼 회차가 붙은 할 일을 만들어요. 할 일 목록에만 넣고 시간표에는 넣지 않아요.
+          {academyCount === 0 ? ' 지금은 학원으로 정한 고정 일정이 없어요.' : ` 지금 학원 일정 ${academyCount}개가 있어요.`}
+        </p>
+        <Check checked={!!ac.auto} onChange={(v) => setAcademy({ auto: v })}>묻지 않고 자동으로 추가하기</Check>
+        <p className="muted small">{ac.auto ? '자동으로 추가할 할 일' : '물어볼 때 미리 골라 둘 할 일'}</p>
+        <Check checked={!!ac.review} onChange={(v) => setAcademy({ review: v })}>배운 내용 복습</Check>
+        <Check checked={!!ac.homework} onChange={(v) => setAcademy({ homework: v })}>숙제</Check>
+        <Check checked={!!ac.extra} onChange={(v) => setAcademy({ extra: v })}>추가 공부</Check>
+        {ac.auto && !ac.review && !ac.homework && !ac.extra && (
+          <p className="warn-text small">하나도 고르지 않으면 자동으로 추가되는 할 일이 없어요.</p>
+        )}
       </section>
 
       <section className="set-sec">

@@ -18,6 +18,8 @@ import {
   weekStartOf,
   slotLabel,
   josa,
+  nowWall,
+  pendingAcademySessions,
 } from './lib/data.js';
 import { findConflicts } from './lib/layout.js';
 import {
@@ -32,7 +34,11 @@ import {
 } from './lib/push.js';
 import { startUpdateWatcher, consumeUpdatedFlag } from './lib/update.js';
 import { taskDrag, swallowNextClick } from './lib/dnd.js';
-import { deadlineError, pushLaterBlocks, fixedOccupancy, durationLabel } from './lib/blocks.js';
+import { deadlineError, pushLaterBlocks, fixedOccupancy, durationLabel, completeAndCompact } from './lib/blocks.js';
+import { addAcademyTasks, academyToastText } from './lib/academy.js';
+import { AcademyPrompt, CarryOverPrompt, carryOverCandidates } from './components/Prompts.jsx';
+import NowCard from './components/NowCard.jsx';
+import StatsModal from './components/StatsModal.jsx';
 import Timetable from './components/Timetable.jsx';
 import BlockForm from './components/BlockForm.jsx';
 import TaskForm from './components/TaskForm.jsx';
@@ -83,12 +89,13 @@ function Icon({ name }) {
     spark: <path d="M9 2.5l1.6 4.4 4.4 1.6-4.4 1.6L9 14.5l-1.6-4.4L3 8.5l4.4-1.6z" />,
     gear: (
       <>
-        <path d="M7.6 1.8h2.8l.4 2a5.3 5.3 0 0 1 1.3.75l1.9-.7 1.4 2.43-1.55 1.3a5.4 5.4 0 0 1 0 1.5l1.55 1.3-1.4 2.43-1.9-.7a5.3 5.3 0 0 1-1.3.75l-.4 2H7.6l-.4-2a5.3 5.3 0 0 1-1.3-.75l-1.9.7-1.4-2.43 1.55-1.3a5.4 5.4 0 0 1 0-1.5L2.6 6.28 4 3.85l1.9.7a5.3 5.3 0 0 1 1.3-.75z" />
-        <circle cx="9" cy="9" r="2.2" />
+        <path d="M6.86 3.72 L7.55 1.54 L10.45 1.54 L11.14 3.72 L11.23 3.75 L13.25 2.70 L15.30 4.75 L14.25 6.77 L14.28 6.86 L16.46 7.55 L16.46 10.45 L14.28 11.14 L14.25 11.23 L15.30 13.25 L13.25 15.30 L11.23 14.25 L11.14 14.28 L10.45 16.46 L7.55 16.46 L6.86 14.28 L6.77 14.25 L4.75 15.30 L2.70 13.25 L3.75 11.23 L3.72 11.14 L1.54 10.45 L1.54 7.55 L3.72 6.86 L3.75 6.77 L2.70 4.75 L4.75 2.70 L6.77 3.75 Z" />
+        <circle cx="9" cy="9" r="2.3" />
       </>
     ),
     grid: <path d="M3 3h12v12H3zM3 7.5h12M3 11.5h12M7 3v12" />,
     list: <path d="M6 5h9M6 9h9M6 13h9M3 5h.01M3 9h.01M3 13h.01" />,
+    chart: <path d="M3 15h12M5 15V9M9 15V4M13 15v-4" />,
   }[name];
   return (
     <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -172,6 +179,56 @@ function Planner({ userId, email }) {
     tick();
     return () => clearInterval(t);
   }, []);
+
+  // 학원 수업이 끝났는지 확인: 자동 추가면 바로 할 일을 만들고, 아니면 물어본다
+  const modalRef = useRef(null);
+  modalRef.current = modal;
+  const tourRef = useRef(false);
+  tourRef.current = tour;
+  useEffect(() => {
+    const check = () => {
+      const d = dataRef.current;
+      if (!d || tourRef.current) return;
+      const auto = d.settings.academy && d.settings.academy.auto;
+      const pending = pendingAcademySessions(d, nowWall(), 2);
+      if (!pending.length) return;
+      if (auto) {
+        const picks = d.settings.academy;
+        const all = [];
+        update((x) => {
+          for (const p of pending) all.push({ label: p.label, made: addAcademyTasks(x, p.fixedId, p.date, picks) });
+        });
+        for (const r of all) if (r.made.length) toast(academyToastText(r.label, r.made));
+        return;
+      }
+      if (busyRef.current) return;
+      setModal({ type: 'academy', session: pending[0] });
+    };
+    const t = setInterval(check, 30000);
+    const first = setTimeout(check, 1200);
+    return () => {
+      clearInterval(t);
+      clearTimeout(first);
+    };
+  }, [update, toast]);
+
+  // 하루 처음 열 때: 어제 못 한 일이 있으면 오늘 빈 시간에 넣을지 묻는다
+  const lastCarryCheck = data ? data.settings.lastCarryCheck : null;
+  useEffect(() => {
+    if (!data || tour || modal) return;
+    if (lastCarryCheck === today) return;
+    const t = setTimeout(() => {
+      const d = dataRef.current;
+      if (!d || modalRef.current || tourRef.current) return;
+      const items = carryOverCandidates(d, today);
+      if (items.length) setModal({ type: 'carryover', items });
+      else
+        update((x) => {
+          x.settings.lastCarryCheck = today;
+        });
+    }, 1500);
+    return () => clearTimeout(t);
+  }, [data != null, lastCarryCheck, today, tour, modal]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const on = (e) => {
@@ -362,6 +419,52 @@ function Planner({ userId, email }) {
     setTimeout(() => ttRef.current && ttRef.current.scrollToSlot(start), 80);
   }
 
+  // 지금 할 일 카드에서 진행 상태 바꾸기 (입력창의 상태 버튼과 같은 동작)
+  function setBlockStatus(blockId, st) {
+    const block = data.blocks.find((b) => b.id === blockId);
+    if (!block) return;
+    const next = block.status === st ? null : st;
+    const prevBlocks = data.blocks;
+    const prevTask = data.tasks.find((x) => x.id === block.taskId);
+    const prevDone = prevTask ? !!prevTask.done : false;
+    let result = { removed: 0, moved: 0 };
+    update((d) => {
+      const b = d.blocks.find((x) => x.id === blockId);
+      if (b) b.status = next;
+      const t = d.tasks.find((x) => x.id === block.taskId);
+      if (t) {
+        if (next === 'done') t.done = true;
+        else if (next === 'partial' || next === 'missed') t.done = false;
+      }
+      if (next === 'done') result = completeAndCompact(d, blockId);
+    });
+    const undo = {
+      label: '되돌리기',
+      onClick: () =>
+        update((d) => {
+          d.blocks = structuredClone(prevBlocks);
+          const t = d.tasks.find((x) => x.id === block.taskId);
+          if (t) t.done = prevDone;
+        }),
+    };
+    if (next === 'done' && result.removed) {
+      toast(
+        `뒤쪽에 있던 같은 할 일 블록 ${result.removed}개를 지웠어요.` + (result.moved ? ` 그날 일정 ${result.moved}개를 앞으로 당겼어요.` : ''),
+        'info',
+        undo,
+      );
+    } else if (next) {
+      toast(`"${prevTask ? prevTask.title : '블록'}" 진행 상태를 바꿨어요.`, 'info', undo);
+    } else {
+      toast('진행 상태 표시를 지웠어요.', 'info', undo);
+    }
+  }
+
+  // 카드를 누르면 오늘로 가서 그 일정을 보여준다
+  function showNowItem(it) {
+    reveal(it.date || today, it.start, [it.id]);
+  }
+
   function toggleLock(fixedId) {
     const fb = data.fixedBlocks.find((x) => x.id === fixedId);
     if (!fb) return;
@@ -452,6 +555,9 @@ function Planner({ userId, email }) {
       <button className="btn" data-tour="ai" onClick={() => setModal({ type: 'ai' })}>
         <Icon name="spark" /> <span className="lbl">AI 스케줄</span>
       </button>
+      <button className="btn" data-tour="stats" onClick={() => setModal({ type: 'stats' })}>
+        <Icon name="chart" /> <span className="lbl">통계</span>
+      </button>
       <button className="btn icon-only" data-tour="settings" onClick={() => setModal({ type: 'settings' })} aria-label="설정">
         <Icon name="gear" />
       </button>
@@ -478,6 +584,7 @@ function Planner({ userId, email }) {
           <div className="head-actions">
             <button className="btn icon-only" data-tour="subjects" onClick={() => setModal({ type: 'subjects' })} aria-label="과목"><Icon name="book" /></button>
             <button className="btn icon-only" data-tour="ai" onClick={() => setModal({ type: 'ai' })} aria-label="AI 스케줄"><Icon name="spark" /></button>
+            <button className="btn icon-only" data-tour="stats" onClick={() => setModal({ type: 'stats' })} aria-label="주간 통계"><Icon name="chart" /></button>
             <button className="btn icon-only" data-tour="settings" onClick={() => setModal({ type: 'settings' })} aria-label="설정"><Icon name="gear" /></button>
           </div>
         ) : (
@@ -526,6 +633,8 @@ function Planner({ userId, email }) {
 
       <main className="main">
         {(!isMobile || tab === 'table') && (
+          <div className="ttwrap">
+          <NowCard data={data} today={today} nowSlot={nowSlot} onStatus={setBlockStatus} onShow={showNowItem} />
           <Timetable
             data={data}
             days={shownDays}
@@ -549,6 +658,7 @@ function Planner({ userId, email }) {
             ref={ttRef}
             slideDir={slide ? slide.dir : null}
           />
+          </div>
         )}
         {(!isMobile || tab === 'tasks') && (
           <TaskPanel
@@ -630,6 +740,22 @@ function Planner({ userId, email }) {
           }}
         />
       )}
+      {modal && modal.type === 'academy' && (
+        <AcademyPrompt key={modal.session.key} data={data} update={update} session={modal.session} toast={toast} onClose={closeModal} />
+      )}
+      {modal && modal.type === 'carryover' && (
+        <CarryOverPrompt
+          data={data}
+          update={update}
+          items={modal.items}
+          today={today}
+          nowSlot={nowSlot}
+          toast={toast}
+          onClose={closeModal}
+          onPlaced={reveal}
+        />
+      )}
+      {modal && modal.type === 'stats' && <StatsModal data={data} today={today} onClose={closeModal} />}
       {modal && modal.type === 'ai' && (
         <AiModal data={data} update={update} today={today} nowSlot={nowSlot} toast={toast} onClose={closeModal} />
       )}
@@ -644,7 +770,7 @@ function Planner({ userId, email }) {
           onStep={(target) => {
             if (!isMobile) return;
             if (target === 'new-task' || target === 'carry') setTab('tasks');
-            else if (target === 'timetable' || target === 'week' || target === 'add') setTab('table');
+            else if (target === 'timetable' || target === 'week' || target === 'add' || target === 'now-card') setTab('table');
           }}
           onDone={() => {
             setTour(false);

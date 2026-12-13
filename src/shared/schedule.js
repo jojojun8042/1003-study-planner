@@ -141,6 +141,44 @@ export function itemsOnDate(data, dateKey) {
   return items;
 }
 
+// ---------------- 학원 회차 ----------------
+// 학원(고정 일정 종류 academy)이 since 날짜부터 몇 번째 수업인지
+export function academySessionNumber(fb, date) {
+  const since = fb.since || date;
+  if (date < since) return 0;
+  let n = 0;
+  let d = since;
+  for (let i = 0; i < 1200 && d <= date; i++) {
+    if (fixedOccursOn(fb, d)) n++;
+    d = addDays(d, 1);
+  }
+  return n;
+}
+
+export function academyLabel(fb, date) {
+  return `${fb.title} ${academySessionNumber(fb, date)}회`;
+}
+
+// 끝났지만 아직 처리(할 일 추가/건너뛰기)하지 않은 학원 회차들 (최근 lookbackDays일)
+export function pendingAcademySessions(data, toWall, lookbackDays = 2) {
+  const out = [];
+  const today = plannerDateOfWall(toWall);
+  const done = data.academyDone || {};
+  for (let k = lookbackDays; k >= 0; k--) {
+    const date = addDays(today, -k);
+    for (const fb of data.fixedBlocks || []) {
+      if (fb.type !== 'academy') continue;
+      if (fb.since && date < fb.since) continue;
+      if (!fixedOccursOn(fb, date)) continue;
+      if (slotWall(date, fb.end) > toWall) continue;
+      const key = `${fb.id}:${date}`;
+      if (done[key]) continue;
+      out.push({ fixedId: fb.id, date, key, label: academyLabel(fb, date) });
+    }
+  }
+  return out;
+}
+
 function timeToMinutes(str, fallback) {
   const m = /^(\d{1,2}):(\d{2})$/.exec(str || '');
   if (!m) return fallback;
@@ -168,6 +206,26 @@ export function dueNotifications(data, fromWall, toWall) {
           key: `${it.uid}:${before}`,
           title: it.title,
           body: before > 0 ? `${before}분 뒤에 시작해요. (${range})` : `지금 시작해요. (${range})`,
+        });
+      }
+    }
+  }
+
+  // 1-2) 학원이 끝나면 할 일 추가 알림
+  if (s.academy !== false) {
+    const today = plannerDateOfWall(toWall);
+    const auto = data.settings && data.settings.academy && data.settings.academy.auto;
+    for (const dk of [addDays(today, -1), today]) {
+      for (const fb of data.fixedBlocks || []) {
+        if (fb.type !== 'academy' || !fixedOccursOn(fb, dk)) continue;
+        if (fb.since && dk < fb.since) continue;
+        if ((data.academyDone || {})[`${fb.id}:${dk}`]) continue;
+        const t = slotWall(dk, fb.end);
+        if (!inWindow(t)) continue;
+        out.push({
+          key: `a:${fb.id}:${dk}`,
+          title: `${academyLabel(fb, dk)} 학원이 끝났어요`,
+          body: auto ? '앱을 열면 복습, 숙제 할 일이 자동으로 추가돼요.' : '눌러서 복습, 숙제, 추가 공부 할 일을 추가해 보세요.',
         });
       }
     }

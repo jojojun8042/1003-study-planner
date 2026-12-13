@@ -11,6 +11,13 @@ import {
 export * from '../shared/schedule.js';
 
 export const FIXED_COLOR = '#9aa0a6';
+
+// 고정 일정 종류
+export const FIXED_TYPES = [
+  { value: 'school', label: '학교' },
+  { value: 'academy', label: '학원' },
+  { value: 'etc', label: '그 외' },
+];
 export const NO_SUBJECT_COLOR = '#4f6d8a';
 
 // 과목 색: 무지개 순서 12가지 색 x 진한 색부터 연한 색까지 10단계
@@ -78,8 +85,11 @@ export function defaultData() {
     fixedBlocks: [],
     tasks: [],
     blocks: [],
+    academyDone: {},
     settings: {
       tutorialDone: false,
+      lastCarryCheck: '',
+      academy: { auto: false, review: true, homework: true, extra: false },
       timezone: localTimeZone(),
       aiDefault: true,
       notify: {
@@ -104,6 +114,8 @@ export function normalizeData(raw) {
   }
   d.settings = { ...base.settings, ...(raw.settings || {}) };
   d.settings.notify = { ...base.settings.notify, ...((raw.settings && raw.settings.notify) || {}) };
+  d.settings.academy = { ...base.settings.academy, ...((raw.settings && raw.settings.academy) || {}) };
+  if (!d.academyDone || typeof d.academyDone !== 'object' || Array.isArray(d.academyDone)) d.academyDone = {};
   d.settings.timezone = localTimeZone();
   return d;
 }

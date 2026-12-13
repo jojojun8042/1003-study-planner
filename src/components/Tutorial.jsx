@@ -24,7 +24,7 @@ function buildSteps(isMobile) {
       kind: 'action',
       target: 'add',
       title: '2. 고정 일정 넣기',
-      text: (isMobile ? '+ 버튼' : '블록 추가 버튼') + '을 누르고 "고정 일정" 탭에서 학교나 학원처럼 매주 반복되는 일정을 넣어 보세요. 시간은 휠을 굴려서 골라요.',
+      text: (isMobile ? '+ 버튼' : '블록 추가 버튼') + '을 누르고 "고정 일정" 탭에서 학교나 학원처럼 매주 반복되는 일정을 넣어 보세요. 종류를 학원으로 고르면 수업이 끝날 때 "미적 1회-복습"처럼 회차가 붙은 할 일을 추가할지 물어봐요.',
       check: (d, s) => d.fixedBlocks.length > s.fixed,
     },
     {
@@ -66,7 +66,7 @@ function buildSteps(isMobile) {
       kind: 'action',
       target: 'timetable',
       title: '7. 진행 상태 표시하기',
-      text: '블록을 눌러 "다 했음", "조금 남음", "못 했음" 중 하나를 골라 보세요. 블록 왼쪽에 초록, 노랑, 빨강으로 표시돼요.',
+      text: '블록을 눌러 "다 했음", "조금 남음", "못 했음" 중 하나를 골라 보세요. 블록 왼쪽에 초록, 노랑, 빨강으로 표시돼요. 못 한 일은 다음 날 처음 열 때 오늘 빈 시간에 넣을지 물어봐요.',
       check: (d, s) => d.blocks.some((b) => (b.status || null) !== (s.status[b.id] ?? null) && b.id in s.status),
     },
     isMobile
@@ -83,10 +83,22 @@ function buildSteps(isMobile) {
           text: '위쪽 화살표로 주를 넘길 수 있어요. 고정 일정은 모든 주에 그대로 있고, 할 일 블록은 넣은 날짜에만 보여요.',
         },
     {
+      id: 'now',
+      target: 'now-card',
+      title: '9. 지금 할 일',
+      text: '시간표 위 카드에 지금 해야 할 일과 다음 일정이 보여요. 블록을 열지 않고 여기서 바로 진행 상태를 표시할 수 있어요.',
+    },
+    {
+      id: 'stats',
+      target: 'stats',
+      title: '10. 주간 통계',
+      text: '통계 버튼을 누르면 이번 주에 계획한 시간과 실제로 한 시간, 과목별과 요일별 공부 시간, 지난주와의 비교를 볼 수 있어요.',
+    },
+    {
       id: 'notify',
       kind: 'notify',
       target: 'settings',
-      title: '9. 알림 켜기',
+      title: '11. 알림 켜기',
       text: iosBrowser
         ? '아이폰은 Safari 아래쪽 공유 버튼에서 "홈 화면에 추가"를 누른 뒤, 홈 화면의 아이콘으로 접속해야 알림을 켤 수 있어요. 나중에 설정에서 켜 주세요.'
         : '알림을 켜 두면 블록 시작 전, 마감 전날, 아침에 알려 드려요. 아래 버튼을 눌러 알림을 허용해 주세요.',

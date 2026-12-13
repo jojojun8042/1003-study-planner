@@ -134,7 +134,8 @@ export function suggest(data, today, nowSlot) {
   const proposals = [];
   for (const task of targets) {
     const prof = profileFor(profiles, task);
-    const len = Math.min(6, Math.max(1, prof.median || 2));
+    // 할 일에 필요한 시간이 정해져 있으면 그 길이로, 없으면 평소 공부 길이로
+    const len = task.duration ? Math.min(SLOTS, task.duration) : Math.min(6, Math.max(1, prof.median || 2));
     const span = Math.min(14, diffDays(today, task.deadline));
     let best = null;
     for (let off = 0; off <= span; off++) {

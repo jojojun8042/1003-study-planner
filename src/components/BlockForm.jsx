@@ -17,6 +17,7 @@ import {
   diffDays,
   SLOTS,
   subjectColor,
+  FIXED_TYPES,
 } from '../lib/data.js';
 import { findConflicts } from '../lib/layout.js';
 import {
@@ -60,6 +61,8 @@ export default function BlockForm({ data, update, init, onClose, toast, onReinse
         endDate: fixed.endDate || '',
         notify: fixed.notifyBefore == null ? '' : String(fixed.notifyBefore),
         date: init.date,
+        ftype: fixed.type || 'etc',
+        subjectId: fixed.subjectId || '',
       };
     }
     const date = block ? block.date : init.date;
@@ -195,7 +198,12 @@ export default function BlockForm({ data, update, init, onClose, toast, onReinse
           endDate: f.endDate || null,
           memo: f.memo,
           notifyBefore,
+          type: f.ftype || 'etc',
+          subjectId: f.ftype === 'academy' ? f.subjectId || '' : '',
         });
+        // 학원으로 바꾼 날부터 회차를 센다
+        if (fb.type === 'academy' && !fb.since) fb.since = today || f.date;
+        if (fb.type !== 'academy') delete fb.since;
       });
       if (titles.size) toast(conflictMessage([...titles]), 'warn');
       else toast(fixed ? '고정 일정을 수정했어요.' : '고정 일정을 추가했어요.');
@@ -438,6 +446,24 @@ export default function BlockForm({ data, update, init, onClose, toast, onReinse
           </div>
         </>
       ) : (
+        <>
+        <Field label="종류" hint={f.ftype === 'academy' ? '학원 수업이 끝나면 복습, 숙제, 추가 공부 할 일을 추가할지 물어봐요. 회차는 자동으로 붙어요.' : null}>
+          <div className="chips">
+            {FIXED_TYPES.map((t) => (
+              <button
+                type="button"
+                key={t.value}
+                className={'chip' + ((f.ftype || 'etc') === t.value ? ' on' : '')}
+                onClick={() => set({ ftype: t.value })}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+        </Field>
+        {f.ftype === 'academy' && (
+          <SubjectSelect data={data} update={update} value={f.subjectId} onChange={(v) => set({ subjectId: v })} />
+        )}
         <Field label="요일" hint="고정 일정은 모든 주에 회색으로 표시돼요.">
           <div className="chips">
             {DAY_NAMES.map((n, i) => (
@@ -452,6 +478,7 @@ export default function BlockForm({ data, update, init, onClose, toast, onReinse
             ))}
           </div>
         </Field>
+        </>
       )}
 
       <TimeRange start={f.start} end={f.end} onChange={changeRange} />
