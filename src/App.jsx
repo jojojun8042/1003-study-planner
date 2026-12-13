@@ -764,13 +764,11 @@ function Planner({ userId, email }) {
         <Tutorial
           data={data}
           userId={userId}
-          modalOpen={!!modal}
+          modal={modal ? modal.type : null}
           hidden={!!carry}
           isMobile={isMobile}
-          onStep={(target) => {
-            if (!isMobile) return;
-            if (target === 'new-task' || target === 'carry') setTab('tasks');
-            else if (target === 'timetable' || target === 'week' || target === 'add' || target === 'now-card') setTab('table');
+          onStep={(t) => {
+            if (isMobile && (t === 'tasks' || t === 'table')) setTab(t);
           }}
           onDone={() => {
             setTour(false);

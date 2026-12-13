@@ -15,7 +15,7 @@ import {
 import { layoutDay } from '../lib/layout.js';
 import { taskDrag, swallowNextClick } from '../lib/dnd.js';
 
-const LONG_PRESS_MS = 380;
+const LONG_PRESS_MS = 250;
 // 탭을 오가도 시간표 스크롤 위치를 기억한다
 const savedScroll = { top: null, rowH: 0 };
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -160,7 +160,7 @@ const Timetable = forwardRef(function Timetable(
       if (moving) {
         per[ghost.dayIdx] = [
           ...per[ghost.dayIdx],
-          { ...moving, start: ghost.start, end: ghost.end, dragging: true, invalid: ghost.invalid },
+          { ...moving, start: ghost.start, end: ghost.end, dragging: true, invalid: ghost.invalid, follow: ghost.follow || 0 },
         ];
       }
     }
@@ -196,6 +196,8 @@ const Timetable = forwardRef(function Timetable(
       x0: e.clientX,
       y0: e.clientY,
       slot0: clamp(slotAt(e.clientY), 0, SLOTS - 1),
+      // 시간표 안에서의 처음 위치 (스크롤돼도 끈 거리를 정확히 재려고)
+      cy0: e.clientY - colsRef.current.getBoundingClientRect().top,
       touch,
       active: !touch,
       moved: false,
@@ -244,12 +246,17 @@ const Timetable = forwardRef(function Timetable(
       const it = d.item;
       if (d.type === 'move') {
         const len = it.end - it.start;
-        const delta = slotAt(y) - slotAt(d.y0);
+        // 잡은 위치와 상관없이, 실제로 끈 거리만큼 30분 단위로 움직인다
+        const rowH = live.current.rowH;
+        const moved = y - colsRef.current.getBoundingClientRect().top - d.cy0;
+        const delta = Math.round(moved / rowH);
         const start = clamp(it.start + delta, 0, SLOTS - len);
+        // 블록은 손을 부드럽게 따라가고, 놓일 자리는 따로 표시한다
+        const follow = clamp(it.start * rowH + moved, 0, (SLOTS - len) * rowH) - start * rowH;
         const dayIdx = canChangeDay(it) ? dayAt(x) : d.dayIdx;
         const task = it.kind === 'block' ? lookups.tasks[it.taskId] : null;
         const invalid = !!(task && task.deadline && live.current.days[dayIdx] > task.deadline);
-        g = { uid: it.uid, dayIdx, start, end: start + len, invalid };
+        g = { uid: it.uid, dayIdx, start, end: start + len, invalid, follow };
       } else if (d.type === 'resize-top') {
         g = { uid: it.uid, dayIdx: d.dayIdx, start: clamp(slotAt(y, true), 0, it.end - 1), end: it.end };
       } else {
@@ -299,7 +306,7 @@ const Timetable = forwardRef(function Timetable(
     const dist = Math.hypot(e.clientX - d.x0, e.clientY - d.y0);
     if (!d.active) {
       // 길게 누르기 전에 움직이면 스크롤로 본다
-      if (dist > 8) {
+      if (dist > 10) {
         cleanup();
         setGhost(null);
       }
@@ -455,7 +462,7 @@ const Timetable = forwardRef(function Timetable(
                     key={it.uid}
                     it={it}
                     rowH={rowH}
-                    handle={handle}
+                    handle={it.end - it.start === 1 ? (isMobile ? 6 : 4) : handle}
                     lookups={lookups}
                     flash={!!(flashIds && flashIds.includes(it.id))}
                     onToggleLock={onToggleLock}
@@ -558,11 +565,20 @@ function BlockView({ it, rowH, handle, lookups, onDown, flash, onToggleLock }) {
     locked ? 'locked' : '',
   ].join(' ');
 
+  const box = {
+    top: it.start * rowH + 1,
+    height,
+    left: `calc(${(it.col / it.cols) * 100}% + 2px)`,
+    width: `calc(${100 / it.cols}% - 4px)`,
+  };
   return (
+    <>
+    {it.dragging && it.follow ? <div className={'blk-landing' + (it.invalid ? ' invalid' : '')} style={box} /> : null}
     <div
       className={cls}
       style={{
         top: it.start * rowH + 1,
+        transform: it.dragging && it.follow ? `translateY(${it.follow}px)` : undefined,
         height,
         left: `calc(${(it.col / it.cols) * 100}% + 2px)`,
         width: `calc(${100 / it.cols}% - 4px)`,
@@ -614,5 +630,6 @@ function BlockView({ it, rowH, handle, lookups, onDown, flash, onToggleLock }) {
         </>
       )}
     </div>
+    </>
   );
 }
