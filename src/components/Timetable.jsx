@@ -464,7 +464,7 @@ const Timetable = forwardRef(function Timetable(
                     it={it}
                     rowH={rowH}
                     handle={it.end - it.start === 1 ? (isMobile ? 6 : 4) : handle}
-                    gapR={isMobile ? 8 : 10}
+                    gapR={isMobile ? 8 : 2}
                     lookups={lookups}
                     flash={!!(flashIds && flashIds.includes(it.id))}
                     onToggleLock={onToggleLock}
