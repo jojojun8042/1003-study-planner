@@ -11,6 +11,11 @@ function messageFor(code) {
   return '로그인하지 못했어요. 잠시 뒤 다시 시도해 주세요.';
 }
 
+// 카카오톡 같은 앱 안의 브라우저에서는 구글이 로그인을 막는다
+const UA = typeof navigator !== 'undefined' ? navigator.userAgent : '';
+const IN_APP = /KAKAOTALK|Instagram|FBAN|FBAV|NAVER|Line\/|DaumApps|everytimeApp|; wv\)/i.test(UA);
+const IS_KAKAO = /KAKAOTALK/i.test(UA);
+
 export default function Login() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -48,8 +53,25 @@ export default function Login() {
         <div className="logo-mark" aria-hidden="true">
           <svg width="40" height="40" viewBox="0 0 40 40"><rect x="2" y="2" width="36" height="36" rx="9" fill="var(--accent)" /><path d="M11 13h18M11 20h18M11 27h11" stroke="#fff" strokeWidth="2.6" strokeLinecap="round" /></svg>
         </div>
-        <h1>1003 공부 플래너</h1>
+        <h1>텍사스 플래너</h1>
         <p className="muted">하루를 30분 단위로 나눠 공부 계획을 세워요. 휴대폰과 컴퓨터에서 같은 계획을 볼 수 있어요.</p>
+        {IN_APP && (
+          <div className="notice" style={{ marginBottom: 12, textAlign: 'left' }}>
+            {IS_KAKAO ? '카카오톡 안에서는' : '이 앱 안의 브라우저에서는'} 구글 로그인이 막혀 있어요.{' '}
+            {IS_KAKAO ? '아래 버튼을 눌러 다른 브라우저로 열어 주세요.' : '메뉴에서 "다른 브라우저로 열기"를 눌러 크롬이나 사파리로 열어 주세요.'}
+          </div>
+        )}
+        {IS_KAKAO && (
+          <button
+            className="btn primary"
+            style={{ width: '100%', marginBottom: 8 }}
+            onClick={() => {
+              window.location.href = 'kakaotalk://web/openExternal?url=' + encodeURIComponent(window.location.href);
+            }}
+          >
+            다른 브라우저로 열기
+          </button>
+        )}
         <button className="btn google" onClick={google} disabled={busy}>
           <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
             <path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z" />
@@ -60,6 +82,10 @@ export default function Login() {
           {busy ? '로그인 중' : '구글 계정으로 로그인'}
         </button>
         {error && <p className="error">{error}</p>}
+        <p className="muted small login-foot">
+          <a href="https://jojojun.texaschess.kr/">만든 사람 jojojun</a> · <a href="https://texaschess.kr/">Texas Chess</a> ·{' '}
+          <a href="https://voca.texaschess.kr/">Texas Voca</a>
+        </p>
       </div>
     </div>
   );

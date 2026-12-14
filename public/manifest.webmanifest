@@ -1,6 +1,6 @@
 {
-  "name": "1003 공부 플래너",
-  "short_name": "공부 플래너",
+  "name": "텍사스 플래너",
+  "short_name": "텍사스 플래너",
   "description": "하루를 30분 단위로 나눠 공부 계획을 세우는 플래너",
   "start_url": "./",
   "scope": "./",

@@ -20,6 +20,8 @@ import {
   SLOTS,
   subjectColor,
   FIXED_TYPES,
+  academySessionNumber,
+  nextOccurrence,
 } from '../lib/data.js';
 import { findConflicts } from '../lib/layout.js';
 import {
@@ -97,6 +99,23 @@ export default function BlockForm({ data, update, init, onClose, toast, onReinse
   const [colorOpen, setColorOpen] = useState(false);
   const academySubj = f.ftype === 'academy' && f.subjectId ? data.subjects.find((x) => x.id === f.subjectId) || null : null;
   const [askReinsert, setAskReinsert] = useState(false);
+  // 학원 회차: 오늘 이후 첫 수업이 몇 회인지 (직접 바꾸면 sessionEdit에 담긴다)
+  const [sessionEdit, setSessionEdit] = useState(null);
+  const academyPreview =
+    kind === 'fixed' && f.ftype === 'academy' && today
+      ? {
+          ...(fixed || {}),
+          days: f.days,
+          startDate: f.startDate || null,
+          endDate: f.endDate || null,
+          exceptions: fixed ? fixed.exceptions || [] : [],
+          since: fixed && fixed.type === 'academy' && fixed.since ? fixed.since : today,
+          countFrom: fixed && fixed.type === 'academy' ? fixed.countFrom : undefined,
+        }
+      : null;
+  const academyNextDate = academyPreview && f.days.length ? nextOccurrence(academyPreview, today) : null;
+  const academyAutoNo = academyNextDate ? Math.max(1, academySessionNumber(academyPreview, academyNextDate)) : 1;
+  const academyNo = sessionEdit == null ? academyAutoNo : sessionEdit;
 
   const set = (patch) => setF((p) => ({ ...p, ...patch }));
   const isEdit = !!(block || fixed);
@@ -211,7 +230,13 @@ export default function BlockForm({ data, update, init, onClose, toast, onReinse
         if (!fb.color) delete fb.color;
         // 학원으로 바꾼 날부터 회차를 센다
         if (fb.type === 'academy' && !fb.since) fb.since = today || f.date;
-        if (fb.type !== 'academy') delete fb.since;
+        if (fb.type !== 'academy') {
+          delete fb.since;
+          delete fb.countFrom;
+        } else if (sessionEdit != null && academyNextDate) {
+          // 직접 정한 회차를 기준점으로 저장하고, 그 뒤로는 수업마다 한 회씩 자동으로 올라간다
+          fb.countFrom = { date: academyNextDate, n: Math.max(1, Math.floor(sessionEdit) || 1) };
+        }
       });
       if (titles.size) toast(conflictMessage([...titles]), 'warn');
       else toast(fixed ? '고정 일정을 수정했어요.' : '고정 일정을 추가했어요.');
@@ -467,7 +492,7 @@ export default function BlockForm({ data, update, init, onClose, toast, onReinse
         </>
       ) : (
         <>
-        <Field label="종류" hint={f.ftype === 'academy' ? '학원 수업이 끝나면 복습, 숙제, 추가 공부 할 일을 추가할지 물어봐요. 회차는 자동으로 붙어요.' : null}>
+        <Field label="종류" hint={f.ftype === 'academy' ? '학원 수업이 끝나면 복습, 숙제, 추가 공부 할 일을 추가할지 물어봐요. 회차는 아래에서 직접 정할 수 있어요.' : null}>
           <div className="chips">
             {FIXED_TYPES.map((t) => (
               <button
@@ -488,6 +513,40 @@ export default function BlockForm({ data, update, init, onClose, toast, onReinse
             value={f.subjectId}
             onChange={(v) => set({ subjectId: v })}
           />
+        )}
+        {f.ftype === 'academy' && academyNextDate && (
+          <Field
+            label="회차"
+            hint={`${formatDate(academyNextDate)} 수업이 ${academyNo}회예요. 그다음부터는 수업이 끝날 때마다 한 회씩 자동으로 올라가요. 휴강으로 뺀 날은 세지 않아요.`}
+          >
+            <div className="session-step">
+              <button type="button" className="ss-btn" aria-label="회차 줄이기" disabled={academyNo <= 1} onClick={() => setSessionEdit(Math.max(1, academyNo - 1))}>
+                −
+              </button>
+              <input
+                type="number"
+                inputMode="numeric"
+                min="1"
+                max="999"
+                className="ss-input"
+                aria-label="다음 수업 회차"
+                value={academyNo}
+                onChange={(e) => {
+                  const v = parseInt(e.target.value, 10);
+                  setSessionEdit(Number.isFinite(v) ? Math.min(999, Math.max(1, v)) : 1);
+                }}
+              />
+              <span className="ss-unit">회</span>
+              <button type="button" className="ss-btn" aria-label="회차 늘리기" disabled={academyNo >= 999} onClick={() => setSessionEdit(Math.min(999, academyNo + 1))}>
+                +
+              </button>
+              {sessionEdit != null && sessionEdit !== academyAutoNo && (
+                <button type="button" className="ss-reset" onClick={() => setSessionEdit(null)}>
+                  원래대로
+                </button>
+              )}
+            </div>
+          </Field>
         )}
         <Field
           label="색"

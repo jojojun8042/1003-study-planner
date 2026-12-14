@@ -50,7 +50,7 @@ self.addEventListener('push', (event) => {
   }
   const d = raw.data || raw.notification || raw;
   event.waitUntil(
-    self.registration.showNotification(d.title || '공부 플래너', {
+    self.registration.showNotification(d.title || '텍사스 플래너', {
       body: d.body || '',
       tag: d.tag,
       icon: ICON,

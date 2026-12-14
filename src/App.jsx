@@ -258,7 +258,7 @@ function Planner({ userId, email }) {
   const timerOn = !!(data && data.timer);
   useEffect(() => {
     if (!timerOn) {
-      document.title = '1003 공부 플래너';
+      document.title = '텍사스 플래너';
       return;
     }
     const tick = () => {
@@ -638,7 +638,7 @@ function Planner({ userId, email }) {
       <header className="topbar">
         <div className="brand">
           <span className="brand-mark" />
-          <h1>1003 공부 플래너</h1>
+          <h1>텍사스 플래너</h1>
           <span className={'save ' + saveState}>{isCloud ? saveText : '로컬 저장'}</span>
         </div>
         {!isMobile && (

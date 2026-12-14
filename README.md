@@ -1,8 +1,8 @@
-# 1003 공부 플래너
+# 텍사스 플래너
 
 하루(오전 5시 시작)를 30분 단위 48칸으로 나누고, 월~일 주간 시간표에 블록을 넣어 공부 계획을 세우는 웹앱입니다.
 
-사이트 주소: https://jojojun8042.github.io/1003-study-planner/
+사이트 주소: https://planner.texaschess.kr/
 
 ## 주요 기능
 

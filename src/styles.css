@@ -429,6 +429,22 @@ h1, h2, h3, p { margin: 0; }
   font-size: 13.5px;
 }
 .chip.on { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+/* 학원 회차 조정 */
+.session-step { display: flex; align-items: center; gap: 6px; }
+.session-step .ss-btn {
+  width: 38px; height: 38px; flex: none; border-radius: 9px; border: 1px solid var(--line);
+  background: var(--surface); color: var(--ink); font-size: 20px; line-height: 1; cursor: pointer;
+}
+.session-step .ss-btn:disabled { opacity: 0.35; cursor: default; }
+.session-step .ss-input {
+  width: 72px; height: 38px; text-align: center; font-size: 16px; font-weight: 650;
+  border: 1px solid var(--line); border-radius: 9px; background: var(--surface); color: var(--ink);
+  -moz-appearance: textfield; appearance: textfield;
+}
+.session-step .ss-input::-webkit-outer-spin-button,
+.session-step .ss-input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.session-step .ss-unit { color: var(--muted); font-size: 14px; }
+.session-step .ss-reset { margin-left: auto; border: 0; background: none; color: var(--accent); font-size: 13px; cursor: pointer; padding: 6px; }
 .check { display: flex; align-items: center; gap: 8px; font-size: 14px; cursor: pointer; }
 .check input { width: 17px; height: 17px; accent-color: var(--accent); margin: 0; }
 .seg { display: flex; background: var(--line-soft); border-radius: 9px; padding: 3px; gap: 3px; }
@@ -576,6 +592,8 @@ h1, h2, h3, p { margin: 0; }
   align-items: center;
 }
 .login-card h1 { font-size: 22px; }
+.login-foot { margin: 16px 0 0; }
+.login-foot a { color: var(--muted); }
 .login-card p { line-height: 1.6; word-break: keep-all; }
 
 /* ---------- 모바일 ---------- */

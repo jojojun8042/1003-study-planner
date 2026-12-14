@@ -142,17 +142,43 @@ export function itemsOnDate(data, dateKey) {
 }
 
 // ---------------- 학원 회차 ----------------
-// 학원(고정 일정 종류 academy)이 since 날짜부터 몇 번째 수업인지
-export function academySessionNumber(fb, date) {
-  const since = fb.since || date;
-  if (date < since) return 0;
+// 학원(고정 일정 종류 academy)이 몇 번째 수업인지.
+// 기준점(countFrom: { date, n })이 있으면 그 날짜 수업을 n회로 보고 거기서부터 한 회씩 올라간다.
+// 기준점이 없으면 학원으로 정한 날(since)의 첫 수업을 1회로 센다.
+// 휴강(예외 날짜)은 회차를 올리지 않는다.
+function countOccurrences(fb, from, to) {
+  // from ~ to (둘 다 포함) 사이 수업 수
   let n = 0;
-  let d = since;
-  for (let i = 0; i < 1200 && d <= date; i++) {
+  let d = from;
+  for (let i = 0; i < 1500 && d <= to; i++) {
     if (fixedOccursOn(fb, d)) n++;
     d = addDays(d, 1);
   }
   return n;
+}
+
+export function academySessionNumber(fb, date) {
+  const cf = fb.countFrom;
+  if (cf && cf.date && Number(cf.n) > 0) {
+    const base = Math.floor(Number(cf.n));
+    if (date >= cf.date) return base - 1 + countOccurrences(fb, cf.date, date);
+    // 기준일 전: 기준 수업보다 앞선 회차
+    const between = countOccurrences(fb, addDays(date, 1), addDays(cf.date, -1));
+    return Math.max(0, base - 1 - between);
+  }
+  const since = fb.since || date;
+  if (date < since) return 0;
+  return countOccurrences(fb, since, date);
+}
+
+// from 날짜(포함) 이후 첫 수업 날짜 (없으면 null)
+export function nextOccurrence(fb, from) {
+  let d = from;
+  for (let i = 0; i < 400; i++) {
+    if (fixedOccursOn(fb, d)) return d;
+    d = addDays(d, 1);
+  }
+  return null;
 }
 
 export function academyLabel(fb, date) {

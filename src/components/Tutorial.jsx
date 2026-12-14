@@ -16,7 +16,7 @@ function buildSteps(isMobile) {
     {
       id: 'intro',
       advance: 'next',
-      title: '공부 플래너에 오신 걸 환영해요',
+      title: '텍사스 플래너에 오신 걸 환영해요',
       text: '기능을 하나씩 직접 써 보면서 익혀 볼게요. 단계마다 밝게 보이는 곳만 누를 수 있어요. 안내대로 하면 자동으로 다음 단계로 넘어가요.',
     },
     {

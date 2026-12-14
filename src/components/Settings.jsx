@@ -167,7 +167,7 @@ export default function Settings({ data, update, userId, email, onClose, toast, 
       <section className="set-sec">
         <h3>학원 할 일</h3>
         <p className="muted small">
-          고정 일정의 종류를 학원으로 정하면, 수업이 끝날 때 "미적 3회-복습"처럼 회차가 붙은 할 일을 만들어요. 할 일 목록에만 넣고 시간표에는 넣지 않아요.
+          고정 일정의 종류를 학원으로 정하면, 수업이 끝날 때 "미적 3회-복습"처럼 회차가 붙은 할 일을 만들어요. 회차는 수업마다 자동으로 올라가고, 고정 일정을 눌러 직접 바꿀 수도 있어요. 할 일 목록에만 넣고 시간표에는 넣지 않아요.
           {academyCount === 0 ? ' 지금은 학원으로 정한 고정 일정이 없어요.' : ` 지금 학원 일정 ${academyCount}개가 있어요.`}
         </p>
         <Check checked={!!ac.auto} onChange={(v) => setAcademy({ auto: v })}>묻지 않고 자동으로 추가하기</Check>
@@ -225,6 +225,14 @@ export default function Settings({ data, update, userId, email, onClose, toast, 
             로컬 모드로 실행 중이에요. 데이터가 이 브라우저에만 저장돼요. Firebase를 연결하면 구글 로그인과 기기 간 동기화가 켜져요.
           </p>
         )}
+      </section>
+
+      <section className="set-sec">
+        <h3>다른 사이트</h3>
+        <p className="muted small" style={{ margin: 0 }}>
+          <a href="https://jojojun.texaschess.kr/">만든 사람 jojojun</a> · <a href="https://texaschess.kr/">Texas Chess</a> ·{' '}
+          <a href="https://voca.texaschess.kr/">Texas Voca</a>
+        </p>
       </section>
     </Modal>
   );
