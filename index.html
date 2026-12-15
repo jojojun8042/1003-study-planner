@@ -25,6 +25,11 @@
     <link rel="icon" type="image/png" href="%BASE_URL%icon-192.png" />
     <link rel="apple-touch-icon" href="%BASE_URL%apple-touch-icon.png" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
+    <script>
+      // 설치 신호는 화면이 뜨기 전에 올 수 있어서 여기서 받아 둔다
+      addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); window.__install = e; });
+      addEventListener('appinstalled', function () { window.__install = null; });
+    </script>
     <title>텍사스 플래너</title>
   </head>
   <body>

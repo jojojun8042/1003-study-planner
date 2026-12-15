@@ -121,7 +121,6 @@ function Planner({ userId, email }) {
   const [modal, setModal] = useState(null);
   const [toasts, setToasts] = useState([]);
   const [tour, setTour] = useState(false);
-  const [installPrompt, setInstallPrompt] = useState(null);
   const [slide, setSlide] = useState(null);
   const [carry, setCarry] = useState(null);
   const [timerView, setTimerView] = useState('mini');
@@ -238,15 +237,6 @@ function Planner({ userId, email }) {
     }, 1500);
     return () => clearInterval(t);
   }, [data != null, lastCarryCheck, today, tour, modal]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  useEffect(() => {
-    const on = (e) => {
-      e.preventDefault();
-      setInstallPrompt(e);
-    };
-    window.addEventListener('beforeinstallprompt', on);
-    return () => window.removeEventListener('beforeinstallprompt', on);
-  }, []);
 
   useBreakAlert(data, toast);
   useLimitAlert(data, toast);
@@ -895,8 +885,6 @@ function Planner({ userId, email }) {
           email={email}
           toast={toast}
           onClose={closeModal}
-          installPrompt={installPrompt}
-          onInstalled={() => setInstallPrompt(null)}
           onTutorial={() => {
             setModal(null);
             setTab('table');

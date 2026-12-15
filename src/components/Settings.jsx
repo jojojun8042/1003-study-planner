@@ -19,9 +19,10 @@ import { GoogleAuthProvider, deleteUser, reauthenticateWithPopup, signOut } from
 import { collection, deleteDoc, doc, getDocs, query, where } from 'firebase/firestore';
 import { auth, db, isCloud } from '../lib/firebase.js';
 import { deleteAccount, deletionMessage } from '../lib/account.js';
+import { useInstall } from '../lib/install.js';
 import LegalLinks from './LegalLinks.jsx';
 
-export default function Settings({ data, update, userId, email, onClose, toast, onTutorial, installPrompt, onInstalled }) {
+export default function Settings({ data, update, userId, email, onClose, toast, onTutorial }) {
   const n = data.settings.notify;
   const [perm, setPerm] = useState(permission());
   const [on, setOn] = useState(notificationsOn());
@@ -32,6 +33,7 @@ export default function Settings({ data, update, userId, email, onClose, toast, 
   const fileRef = useRef(null);
   const ios = isIOS();
   const standalone = isStandalone();
+  const app = useInstall();
 
   const ac = data.settings.academy || {};
   const setAcademy = (p) =>
@@ -106,13 +108,6 @@ export default function Settings({ data, update, userId, email, onClose, toast, 
       }
     };
     reader.readAsText(file);
-  }
-
-  async function install() {
-    if (!installPrompt) return;
-    installPrompt.prompt();
-    await installPrompt.userChoice;
-    onInstalled();
   }
 
   return (
@@ -214,21 +209,22 @@ export default function Settings({ data, update, userId, email, onClose, toast, 
       </section>
 
       <section className="set-sec">
-        <h3>앱으로 설치</h3>
-        {standalone ? (
-          <p className="muted">이미 앱으로 실행 중이에요.</p>
-        ) : installPrompt ? (
-          <button className="btn primary" onClick={install}>이 기기에 앱으로 설치</button>
-        ) : ios ? (
-          <p className="muted">Safari의 공유 버튼에서 "홈 화면에 추가"를 누르면 앱처럼 쓸 수 있어요.</p>
+        <h3>앱</h3>
+        {app.installed ? (
+          <p className="muted">이 기기에 앱으로 설치했어요. 홈 화면의 아이콘으로 열 수 있어요.</p>
         ) : (
-          <p className="muted">브라우저 메뉴의 "앱 설치" 또는 "홈 화면에 추가"를 누르면 앱처럼 쓸 수 있어요.</p>
+          <button className="btn primary" onClick={app.install}>앱으로 설치하기</button>
+        )}
+        {app.guide && !app.installed && (
+          <div className="notice block" role="status">
+            <ol>{app.guide.map((t) => <li key={t}>{t}</li>)}</ol>
+          </div>
         )}
       </section>
 
       <section className="set-sec">
         <h3>도움말</h3>
-        <button className="btn" onClick={onTutorial}>튜토리얼 다시 보기</button>
+        <button className="btn" onClick={onTutorial }>튜토리얼 다시 보기</button>
       </section>
 
       <section className="set-sec">
