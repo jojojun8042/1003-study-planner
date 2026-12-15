@@ -23,7 +23,7 @@ export function addAcademyTasks(d, fixedId, date, picks) {
   const fb = d.fixedBlocks.find((f) => f.id === fixedId);
   const made = [];
   if (fb) {
-    const base = academyLabel(fb, date);
+    const base = academyLabel(fb, date, d.fixedBlocks);
     for (const it of ACADEMY_ITEMS) {
       if (!picks[it.key]) continue;
       const title = `${base}-${it.suffix}`;

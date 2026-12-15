@@ -143,32 +143,65 @@ export function itemsOnDate(data, dateKey) {
 
 // ---------------- 학원 회차 ----------------
 // 학원(고정 일정 종류 academy)이 몇 번째 수업인지.
-// 기준점(countFrom: { date, n })이 있으면 그 날짜 수업을 n회로 보고 거기서부터 한 회씩 올라간다.
+// 기준점(countFrom: { date, n })이 있으면 그 날짜의 첫 수업을 n회로 보고 거기서부터 한 회씩 올라간다.
 // 기준점이 없으면 학원으로 정한 날(since)의 첫 수업을 1회로 센다.
 // 휴강(예외 날짜)은 회차를 올리지 않는다.
-function countOccurrences(fb, from, to) {
-  // from ~ to (둘 다 포함) 사이 수업 수
-  let n = 0;
-  let d = from;
-  for (let i = 0; i < 1500 && d <= to; i++) {
-    if (fixedOccursOn(fb, d)) n++;
-    d = addDays(d, 1);
-  }
-  return n;
+// 같은 학원으로 연결된 고정 일정(linkId가 같음)은 하나의 학원으로 보고 회차를 함께 센다.
+// all(전체 고정 일정 목록)을 넘기지 않으면 그 일정 하나만 센다.
+export function academyGroup(fb, all) {
+  if (!fb.linkId || !all) return [fb];
+  const g = all.filter((x) => x.id !== fb.id && x.type === 'academy' && x.linkId === fb.linkId);
+  return [fb, ...g];
 }
 
-export function academySessionNumber(fb, date) {
-  const cf = fb.countFrom;
-  if (cf && cf.date && Number(cf.n) > 0) {
-    const base = Math.floor(Number(cf.n));
-    if (date >= cf.date) return base - 1 + countOccurrences(fb, cf.date, date);
-    // 기준일 전: 기준 수업보다 앞선 회차
-    const between = countOccurrences(fb, addDays(date, 1), addDays(cf.date, -1));
-    return Math.max(0, base - 1 - between);
+function groupEvents(members, from, to, useSince) {
+  const out = [];
+  let d = from;
+  for (let i = 0; i < 1500 && d <= to; i++) {
+    for (const m of members) {
+      if (useSince && m.since && d < m.since) continue;
+      if (fixedOccursOn(m, d)) out.push({ date: d, start: m.start, id: m.id });
+    }
+    d = addDays(d, 1);
   }
-  const since = fb.since || date;
-  if (date < since) return 0;
-  return countOccurrences(fb, since, date);
+  return out;
+}
+
+// 수업 순서: 날짜 → 시작 시각 → id
+function cmpEvent(a, b) {
+  if (a.date !== b.date) return a.date < b.date ? -1 : 1;
+  if (a.start !== b.start) return a.start - b.start;
+  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+}
+
+// 연결된 일정 중 가장 최근에 정한 기준점
+export function groupCountFrom(members) {
+  let best = null;
+  for (const m of members) {
+    const c = m.countFrom;
+    if (!c || !c.date || !(Number(c.n) > 0)) continue;
+    if (!best || (c.at || 0) > (best.at || 0)) best = c;
+  }
+  return best;
+}
+
+export function academySessionNumber(fb, date, all) {
+  const members = academyGroup(fb, all);
+  const me = { date, start: fb.start, id: fb.id };
+  const cf = groupCountFrom(members);
+  if (cf) {
+    const base = Math.floor(Number(cf.n));
+    if (date >= cf.date) {
+      const n = groupEvents(members, cf.date, date, false).filter((e) => cmpEvent(e, me) <= 0).length;
+      return Math.max(0, base - 1 + n);
+    }
+    // 기준일 전: 기준 수업보다 앞선 회차
+    const later = groupEvents(members, date, addDays(cf.date, -1), false).filter((e) => cmpEvent(e, me) > 0).length;
+    return Math.max(0, base - 1 - later);
+  }
+  if (fb.since && date < fb.since) return 0;
+  const since = members.reduce((a, m) => (m.since && m.since < a ? m.since : a), fb.since || date);
+  return groupEvents(members, since, date, true).filter((e) => cmpEvent(e, me) <= 0).length;
 }
 
 // from 날짜(포함) 이후 첫 수업 날짜 (없으면 null)
@@ -181,8 +214,8 @@ export function nextOccurrence(fb, from) {
   return null;
 }
 
-export function academyLabel(fb, date) {
-  return `${fb.title} ${academySessionNumber(fb, date)}회`;
+export function academyLabel(fb, date, all) {
+  return `${fb.title} ${academySessionNumber(fb, date, all)}회`;
 }
 
 // 끝났지만 아직 처리(할 일 추가/건너뛰기)하지 않은 학원 회차들 (최근 lookbackDays일)
@@ -199,7 +232,7 @@ export function pendingAcademySessions(data, toWall, lookbackDays = 2) {
       if (slotWall(date, fb.end) > toWall) continue;
       const key = `${fb.id}:${date}`;
       if (done[key]) continue;
-      out.push({ fixedId: fb.id, date, key, label: academyLabel(fb, date) });
+      out.push({ fixedId: fb.id, date, key, label: academyLabel(fb, date, data.fixedBlocks) });
     }
   }
   return out;
@@ -250,7 +283,7 @@ export function dueNotifications(data, fromWall, toWall) {
         if (!inWindow(t)) continue;
         out.push({
           key: `a:${fb.id}:${dk}`,
-          title: `${academyLabel(fb, dk)} 학원이 끝났어요`,
+          title: `${academyLabel(fb, dk, data.fixedBlocks)} 학원이 끝났어요`,
           body: auto ? '앱을 열면 복습, 숙제 할 일이 자동으로 추가돼요.' : '눌러서 복습, 숙제, 추가 공부 할 일을 추가해 보세요.',
         });
       }

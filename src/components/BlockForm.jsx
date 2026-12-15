@@ -23,6 +23,7 @@ import {
   academySessionNumber,
   nextOccurrence,
 } from '../lib/data.js';
+import { academyGroup } from '../shared/schedule.js';
 import { findConflicts } from '../lib/layout.js';
 import {
   completeAndCompact,
@@ -39,6 +40,12 @@ import {
 // { mode: 'new', date, start, end, kind?, taskId? }
 // { mode: 'edit-block', blockId }
 // { mode: 'edit-fixed', fixedId, date }
+// 연결이 끊기면서 혼자 남은 학원 일정의 연결 표시를 지운다
+function unlinkLeftover(d, selfId, linkId) {
+  const rest = d.fixedBlocks.filter((x) => x.id !== selfId && x.linkId === linkId);
+  if (rest.length === 1) delete rest[0].linkId;
+}
+
 export default function BlockForm({ data, update, init, onClose, toast, onReinsert, onPlaced, today, nowSlot, timer }) {
   const block = init.mode === 'edit-block' ? data.blocks.find((b) => b.id === init.blockId) : null;
   const fixed = init.mode === 'edit-fixed' ? data.fixedBlocks.find((f) => f.id === init.fixedId) : null;
@@ -68,6 +75,9 @@ export default function BlockForm({ data, update, init, onClose, toast, onReinse
         ftype: fixed.type || 'etc',
         subjectId: fixed.subjectId || '',
         color: fixed.color || '',
+        linkTo: fixed.linkId
+          ? (data.fixedBlocks.find((x) => x.id !== fixed.id && x.type === 'academy' && x.linkId === fixed.linkId) || {}).id || ''
+          : '',
       };
     }
     const date = block ? block.date : init.date;
@@ -101,10 +111,17 @@ export default function BlockForm({ data, update, init, onClose, toast, onReinse
   const [askReinsert, setAskReinsert] = useState(false);
   // 학원 회차: 오늘 이후 첫 수업이 몇 회인지 (직접 바꾸면 sessionEdit에 담긴다)
   const [sessionEdit, setSessionEdit] = useState(null);
+  // 같은 학원으로 연결할 수 있는 다른 학원 고정 일정
+  const linkOptions = data.fixedBlocks.filter((x) => x.type === 'academy' && (!fixed || x.id !== fixed.id));
+  const linkPartner = f.linkTo ? linkOptions.find((x) => x.id === f.linkTo) || null : null;
+  const previewLinkId = linkPartner ? linkPartner.linkId || '__new' : '';
   const academyPreview =
     kind === 'fixed' && f.ftype === 'academy' && today
       ? {
           ...(fixed || {}),
+          id: fixed ? fixed.id : '__preview',
+          start: f.start,
+          linkId: previewLinkId || undefined,
           days: f.days,
           startDate: f.startDate || null,
           endDate: f.endDate || null,
@@ -113,8 +130,19 @@ export default function BlockForm({ data, update, init, onClose, toast, onReinse
           countFrom: fixed && fixed.type === 'academy' ? fixed.countFrom : undefined,
         }
       : null;
+  // 미리보기용 전체 고정 일정: 수정 중인 일정은 미리보기로 바꾸고, 새로 연결할 상대에도 같은 연결 표시를 붙인다
+  const previewAll = academyPreview
+    ? [
+        academyPreview,
+        ...data.fixedBlocks
+          .filter((x) => !fixed || x.id !== fixed.id)
+          .map((x) => (linkPartner && x.id === linkPartner.id && !x.linkId ? { ...x, linkId: '__new' } : x)),
+      ]
+    : null;
   const academyNextDate = academyPreview && f.days.length ? nextOccurrence(academyPreview, today) : null;
-  const academyAutoNo = academyNextDate ? Math.max(1, academySessionNumber(academyPreview, academyNextDate)) : 1;
+  const academyAutoNo = academyNextDate
+    ? Math.max(1, academySessionNumber(academyPreview, academyNextDate, previewAll))
+    : 1;
   const academyNo = sessionEdit == null ? academyAutoNo : sessionEdit;
 
   const set = (patch) => setF((p) => ({ ...p, ...patch }));
@@ -230,12 +258,32 @@ export default function BlockForm({ data, update, init, onClose, toast, onReinse
         if (!fb.color) delete fb.color;
         // 학원으로 바꾼 날부터 회차를 센다
         if (fb.type === 'academy' && !fb.since) fb.since = today || f.date;
+        // 같은 학원 연결: 연결을 끊으면 혼자 남은 상대의 연결 표시도 지운다
+        const oldLink = fb.linkId;
+        const partner = fb.type === 'academy' && f.linkTo ? d.fixedBlocks.find((x) => x.id === f.linkTo && x.type === 'academy') : null;
+        if (partner) {
+          const lid = partner.linkId || uid();
+          if (oldLink && oldLink !== lid) unlinkLeftover(d, fb.id, oldLink);
+          const newlyLinked = fb.linkId !== lid;
+          partner.linkId = lid;
+          fb.linkId = lid;
+          if (newlyLinked && !fb.memo) fb.memo = partner.memo || '';
+        } else if (oldLink) {
+          delete fb.linkId;
+          unlinkLeftover(d, fb.id, oldLink);
+        }
         if (fb.type !== 'academy') {
           delete fb.since;
           delete fb.countFrom;
-        } else if (sessionEdit != null && academyNextDate) {
-          // 직접 정한 회차를 기준점으로 저장하고, 그 뒤로는 수업마다 한 회씩 자동으로 올라간다
-          fb.countFrom = { date: academyNextDate, n: Math.max(1, Math.floor(sessionEdit) || 1) };
+        } else {
+          const members = academyGroup(fb, d.fixedBlocks);
+          // 연결된 학원은 메모를 함께 쓴다
+          for (const m of members) m.memo = fb.memo;
+          if (sessionEdit != null && academyNextDate) {
+            // 직접 정한 회차를 기준점으로 저장하고, 그 뒤로는 수업마다 한 회씩 자동으로 올라간다 (연결된 학원도 같이)
+            const cf = { date: academyNextDate, n: Math.max(1, Math.floor(sessionEdit) || 1), at: Date.now() };
+            for (const m of members) m.countFrom = { ...cf };
+          }
         }
       });
       if (titles.size) toast(conflictMessage([...titles]), 'warn');
@@ -513,6 +561,32 @@ export default function BlockForm({ data, update, init, onClose, toast, onReinse
             value={f.subjectId}
             onChange={(v) => set({ subjectId: v })}
           />
+        )}
+        {f.ftype === 'academy' && (
+          <Field
+            label="같은 학원 연결"
+            hint={
+              linkOptions.length
+                ? '일주일에 여러 번 가는 같은 학원이면 연결해 주세요. 연결하면 메모를 함께 쓰고, 회차도 수업 순서대로 같이 올라가요.'
+                : '같은 학원을 다른 요일·시간에도 간다면, 그 일정도 학원으로 만든 뒤 여기서 연결할 수 있어요.'
+            }
+          >
+            {linkOptions.length ? (
+              <Select
+                title="같은 학원 연결"
+                value={f.linkTo || ''}
+                onChange={(v) => set({ linkTo: v })}
+                options={[
+                  { value: '', label: '연결 안 함', color: null },
+                  ...linkOptions.map((x) => ({
+                    value: x.id,
+                    label: `${x.title} · ${x.days.map((dd) => DAY_NAMES[dd]).join('')} ${slotLabel(x.start)}`,
+                    color: null,
+                  })),
+                ]}
+              />
+            ) : null}
+          </Field>
         )}
         {f.ftype === 'academy' && academyNextDate && (
           <Field
