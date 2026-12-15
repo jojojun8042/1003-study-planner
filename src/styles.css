@@ -66,6 +66,7 @@ h1, h2, h3, p { margin: 0; }
 .btn.danger-text { color: var(--danger); }
 .btn.google { width: 100%; height: 46px; font-size: 15px; gap: 10px; margin-top: 8px; }
 .btn.wide-btn { width: 100%; height: 42px; margin-top: 14px; }
+a.btn { color: inherit; text-decoration: none; }
 .icon-btn {
   border: 0;
   background: transparent;
@@ -624,6 +625,8 @@ h1, h2, h3, p { margin: 0; }
 .is-mobile { --head-h: 54px; }
 .is-mobile .topbar { padding: 0 8px 0 12px; gap: 8px; }
 .is-mobile .brand h1 { font-size: 15px; }
+.is-mobile .head-actions { gap: 4px; }
+.is-mobile .save { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .is-mobile .tt-head { grid-template-columns: 50px repeat(var(--n), minmax(0, 1fr)); }
 .is-mobile .tt-body { grid-template-columns: 50px 1fr; }
 .is-mobile .tt-dayhead { display: none; }
