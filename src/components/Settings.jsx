@@ -12,6 +12,8 @@ import {
   notificationSupported,
   showNotification,
   serverPushActive,
+  notificationsOn,
+  unregisterPush,
 } from '../lib/push.js';
 import { GoogleAuthProvider, deleteUser, reauthenticateWithPopup, signOut } from 'firebase/auth';
 import { collection, deleteDoc, doc, getDocs, query, where } from 'firebase/firestore';
@@ -22,6 +24,7 @@ import LegalLinks from './LegalLinks.jsx';
 export default function Settings({ data, update, userId, email, onClose, toast, onTutorial, installPrompt, onInstalled }) {
   const n = data.settings.notify;
   const [perm, setPerm] = useState(permission());
+  const [on, setOn] = useState(notificationsOn());
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
   const [leaving, setLeaving] = useState(''); // '' | 'ask' | 'busy'
@@ -47,12 +50,21 @@ export default function Settings({ data, update, userId, email, onClose, toast, 
     const r = await enableNotifications(userId);
     setBusy(false);
     setPerm(permission());
+    setOn(notificationsOn());
     setMsg(r.message);
   }
 
   async function turnOff() {
+    setOn(false);
+    setMsg('이 기기의 알림을 껐어요. 다시 켤 때까지 알림이 오지 않아요.');
     await disableNotifications();
-    setMsg('이 기기의 서버 알림 등록을 해제했어요. 브라우저 권한은 브라우저 설정에서 끌 수 있어요.');
+  }
+
+  // 로그아웃한 기기로 이전 계정의 알림이 오지 않게 등록부터 지운다 (인터넷이 느리면 3초만 기다린다)
+  async function logout() {
+    setBusy(true);
+    await Promise.race([unregisterPush(), new Promise((r) => setTimeout(r, 3000))]);
+    await signOut(auth);
   }
 
   async function leave() {
@@ -123,7 +135,7 @@ export default function Settings({ data, update, userId, email, onClose, toast, 
           <div className="set-row">
             <span>
               현재 상태:{' '}
-              {perm === 'granted'
+              {on
                 ? serverPushActive()
                   ? '켜짐 (사이트를 닫아도 알림이 와요)'
                   : '켜짐 (사이트가 열려 있을 때만)'
@@ -133,14 +145,14 @@ export default function Settings({ data, update, userId, email, onClose, toast, 
             </span>
             <div className="row-btns">
               <button className="btn primary" disabled={busy} onClick={turnOn}>
-                {perm === 'granted' ? '알림 다시 등록' : '알림 켜기'}
+                {on ? '알림 다시 등록' : '알림 켜기'}
               </button>
-              {perm === 'granted' && (
+              {on && (
                 <>
                   <button className="btn" onClick={() => showNotification('알림 테스트', '알림이 잘 와요.', 'test')}>
                     테스트 알림
                   </button>
-                  {serverPushActive() && <button className="btn" onClick={turnOff}>이 기기 알림 해제</button>}
+                  <button className="btn" onClick={turnOff}>이 기기 알림 끄기</button>
                 </>
               )}
             </div>
@@ -240,7 +252,7 @@ export default function Settings({ data, update, userId, email, onClose, toast, 
           <>
             <div className="set-row">
               <span>{email} 계정으로 로그인했어요.</span>
-              <button className="btn" onClick={() => signOut(auth)}>로그아웃</button>
+              <button className="btn" disabled={busy} onClick={logout}>로그아웃</button>
             </div>
             {!leaving ? (
               <div className="set-row">

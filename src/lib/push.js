@@ -38,9 +38,21 @@ export async function registerServiceWorker() {
 const TOKEN_KEY = 'sp:fcmToken';
 
 const SERVER_FLAG = 'sp:serverPush';
+const OFF_FLAG = 'sp:pushOff'; // 이 기기에서 알림을 껐는지
+const OWNER_KEY = 'sp:pushUid'; // 이 기기의 알림을 등록한 계정
 
 export function serverPushActive() {
   return localStorage.getItem(SERVER_FLAG) === '1';
+}
+
+// 이 기기에서 알림을 쓰는지 (브라우저가 허용했고, 설정에서 끄지 않았을 때)
+export function notificationsOn() {
+  return permission() === 'granted' && localStorage.getItem(OFF_FLAG) !== '1';
+}
+
+// 서버 알림에 등록해야 하는지: 알림을 쓰는데 아직 등록하지 않았거나, 다른 계정으로 등록돼 있을 때
+export function needsRegister(userId) {
+  return notificationsOn() && !!userId && (!serverPushActive() || localStorage.getItem(OWNER_KEY) !== userId);
 }
 
 // 알림 켜기 (반드시 버튼 클릭 같은 사용자 동작 안에서 호출해야 한다)
@@ -55,6 +67,7 @@ export async function enableNotifications(userId) {
   if (result !== 'granted') {
     return { ok: false, message: '알림 권한이 거부되었어요. 브라우저 설정에서 허용해 주세요.' };
   }
+  localStorage.removeItem(OFF_FLAG);
   if (app && db && userId && VAPID_KEY && (await isSupported().catch(() => false))) {
     try {
       const reg = (await registerServiceWorker()) || (await navigator.serviceWorker.ready);
@@ -68,6 +81,7 @@ export async function enableNotifications(userId) {
       });
       localStorage.setItem(TOKEN_KEY, token);
       localStorage.setItem(SERVER_FLAG, '1');
+      localStorage.setItem(OWNER_KEY, userId);
       return { ok: true, message: '알림이 켜졌어요. 사이트를 닫아도 알림이 와요. (몇 분 늦게 올 수 있어요)' };
     } catch {
       localStorage.removeItem(SERVER_FLAG);
@@ -78,16 +92,23 @@ export async function enableNotifications(userId) {
   return { ok: true, message: '알림이 켜졌어요. 지금은 사이트가 열려 있을 때만 알림이 와요.' };
 }
 
-export async function disableNotifications() {
+// 이 기기의 서버 알림 등록을 지운다 (로그아웃할 때도 쓴다)
+export async function unregisterPush() {
   localStorage.removeItem(SERVER_FLAG);
   const token = localStorage.getItem(TOKEN_KEY);
   localStorage.removeItem(TOKEN_KEY);
+  localStorage.removeItem(OWNER_KEY);
   try {
     if (db && token) await deleteDoc(doc(db, 'pushTokens', token));
     if (app) await deleteToken(getMessaging(app));
   } catch {
     // 무시
   }
+}
+
+export async function disableNotifications() {
+  localStorage.setItem(OFF_FLAG, '1');
+  await unregisterPush();
 }
 
 export async function showNotification(title, body, tag) {
@@ -112,7 +133,7 @@ const LAST_KEY = 'sp:lastNotifyCheck';
 const SENT_KEY = 'sp:sentNotify';
 
 export function checkLocalNotifications(data) {
-  if (permission() !== 'granted' || serverPushActive()) return;
+  if (!notificationsOn() || serverPushActive()) return;
   const now = nowWall();
   let last = Number(localStorage.getItem(LAST_KEY) || 0);
   if (!last || now - last > 15 * 60000 || last > now) last = now - 60000;

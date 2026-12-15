@@ -4,7 +4,7 @@
 //   segs에는 끝난 구간만 들어간다. k는 's'(공부) 또는 'b'(쉼).
 // data.timeLogs: 끝낸 기록
 //   { id, blockId, taskId, subjectId, date, start, end, studyMs, breakMs, breaks, segs }
-import { uid, plannerDate } from './data.js';
+import { plannerDate } from './data.js';
 import { limitStatus, capTime, dayEndMs } from './limits.js';
 
 const KEEP_DAYS = 400;
@@ -96,7 +96,7 @@ export function stopTimer(d, now = Date.now()) {
     bCount--;
   }
   const log = {
-    id: uid(),
+    id: `log-${t.startedAt}-${t.blockId}`, // 여러 기기에서 같은 타이머를 끝내도 기록은 하나
     blockId: t.blockId,
     taskId: t.taskId,
     subjectId: t.subjectId,

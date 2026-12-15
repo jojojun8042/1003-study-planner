@@ -3,7 +3,7 @@ import Modal from './Modal.jsx';
 import { STATUS, slotLabel, subjectColor, plannerDate } from '../lib/data.js';
 import { timerTotals, studiedOn, clock, shortClock } from '../lib/timer.js';
 import { durationLabel } from '../lib/blocks.js';
-import { permission, showNotification } from '../lib/push.js';
+import { notificationsOn, showNotification } from '../lib/push.js';
 import { useBackClose } from '../lib/back.js';
 import { limitStatus, blockedMessage, warnMessage, WARN_LEFT_MS } from '../lib/limits.js';
 
@@ -314,7 +314,7 @@ export function useBreakAlert(data, toast) {
     setAlerted(key);
     toast(`쉬는 시간이 ${breakMin}분 지났어요. 다시 시작해 볼까요?`, 'warn');
     if (navigator.vibrate) navigator.vibrate([120, 80, 120]);
-    if (permission() === 'granted' && document.visibilityState !== 'visible')
+    if (notificationsOn() && document.visibilityState !== 'visible')
       showNotification('쉬는 시간이 끝났어요', `${breakMin}분 쉬었어요. 다시 공부를 시작해 볼까요?`, 'break-' + key);
   }, [now, t, alerted]); // eslint-disable-line react-hooks/exhaustive-deps
 }
@@ -334,7 +334,7 @@ export function useLimitAlert(data, toast) {
     setAlerted(key);
     const msg = warnMessage(lim.near);
     toast(msg, 'warn');
-    if (permission() === 'granted' && document.visibilityState !== 'visible') showNotification('공부 시간 한도가 가까워요', msg, 'limit-' + key);
+    if (notificationsOn() && document.visibilityState !== 'visible') showNotification('공부 시간 한도가 가까워요', msg, 'limit-' + key);
   }, [now, t, alerted]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 

@@ -1,4 +1,4 @@
-import { uid, addDays, josa } from './data.js';
+import { addDays, josa } from './data.js';
 import { academyLabel } from '../shared/schedule.js';
 
 export const ACADEMY_ITEMS = [
@@ -27,9 +27,11 @@ export function addAcademyTasks(d, fixedId, date, picks) {
     for (const it of ACADEMY_ITEMS) {
       if (!picks[it.key]) continue;
       const title = `${base}-${it.suffix}`;
+      const id = `ac-${fixedId}-${date}-${it.key}`; // 여러 기기에서 동시에 추가해도 할 일은 하나
+      if (d.tasks.some((t) => t.id === id)) continue;
       if (d.tasks.some((t) => !t.done && t.title.trim() === title)) continue;
       d.tasks.push({
-        id: uid(),
+        id,
         title,
         subjectId: fb.subjectId || '',
         categoryId: ensureCategory(d, it.cat),

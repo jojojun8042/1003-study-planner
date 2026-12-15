@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { isIOS, isStandalone, enableNotifications, permission, notificationSupported } from '../lib/push.js';
+import { isIOS, isStandalone, enableNotifications, notificationsOn, notificationSupported } from '../lib/push.js';
 
 // 따라 하면서 배우는 튜토리얼
 // - 단계마다 정해진 버튼이나 영역 하나만 밝게 보이고, 그곳만 누를 수 있다. 나머지 화면은 막힌다.
@@ -480,12 +480,12 @@ export default function Tutorial({ data, isMobile, modal, timerView, userId, onD
         <div className="tour-count">{counter}</div>
         <h3>{step.title}</h3>
         <p>{step.text}</p>
-        {step.kind === 'notify' && step.canEnable && notificationSupported() && permission() !== 'granted' && (
+        {step.kind === 'notify' && step.canEnable && notificationSupported() && !notificationsOn() && (
           <button className="btn primary wide-btn" onClick={turnOn}>
             알림 켜기
           </button>
         )}
-        {step.kind === 'notify' && permission() === 'granted' && <p className="tour-note">이미 알림이 켜져 있어요.</p>}
+        {step.kind === 'notify' && notificationsOn() && <p className="tour-note">이미 알림이 켜져 있어요.</p>}
         {notifyMsg && <p className="tour-note">{notifyMsg}</p>}
         {missing && step.advance !== 'next' && <p className="tour-note">이 단계에서 쓸 버튼이 지금 화면에 없어서 다음으로 넘어갈 수 있어요.</p>}
         {(showNext || endBtn) && (

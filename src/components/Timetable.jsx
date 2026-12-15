@@ -183,9 +183,7 @@ const Timetable = forwardRef(function Timetable(
 
   function canChangeDay(item) {
     if (live.current.days.length < 2) return false;
-    if (item.kind === 'block') return true;
-    const fb = lookups.fixed[item.id];
-    return !!fb && fb.days.length === 1;
+    return item.kind === 'block' || !!lookups.fixed[item.id];
   }
 
   function begin(e, info) {

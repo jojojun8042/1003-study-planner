@@ -21,6 +21,7 @@ import {
   nowWall,
   pendingAcademySessions,
 } from './lib/data.js';
+import { merge3 } from './lib/merge.js';
 import { findConflicts } from './lib/layout.js';
 import {
   registerServiceWorker,
@@ -28,7 +29,7 @@ import {
   enableNotifications,
   notificationSupported,
   permission,
-  serverPushActive,
+  needsRegister,
   isIOS,
   isStandalone,
 } from './lib/push.js';
@@ -111,7 +112,7 @@ function Icon({ name }) {
 }
 
 function Planner({ userId, email }) {
-  const { data, update, saveState, loadError, reload } = usePlanner(userId, true);
+  const { data, update, saveState, loadError, reload, isFresh } = usePlanner(userId, true);
   const isMobile = useIsMobile();
   const [today, setToday] = useState(todayKey());
   const [weekStart, setWeekStart] = useState(thisWeekStart());
@@ -164,7 +165,7 @@ function Planner({ userId, email }) {
 
   // 이미 알림을 허용한 기기는 로그인할 때마다 조용히 서버 알림에 다시 등록한다
   useEffect(() => {
-    if (permission() === 'granted' && userId && !serverPushActive()) enableNotifications(userId);
+    if (needsRegister(userId)) enableNotifications(userId);
   }, [userId]);
 
   // 날짜가 바뀌는 것(오전 5시)을 반영
@@ -195,7 +196,7 @@ function Planner({ userId, email }) {
   useEffect(() => {
     const check = () => {
       const d = dataRef.current;
-      if (!d || tourRef.current) return;
+      if (!d || tourRef.current || !isFresh()) return;
       const auto = d.settings.academy && d.settings.academy.auto;
       const pending = pendingAcademySessions(d, nowWall(), 2);
       if (!pending.length) return;
@@ -224,9 +225,10 @@ function Planner({ userId, email }) {
   useEffect(() => {
     if (!data || tour || modal) return;
     if (lastCarryCheck === today) return;
-    const t = setTimeout(() => {
+    const t = setInterval(() => {
       const d = dataRef.current;
-      if (!d || modalRef.current || tourRef.current) return;
+      if (!d || modalRef.current || tourRef.current || !isFresh()) return;
+      clearInterval(t);
       const items = carryOverCandidates(d, today);
       if (items.length) setModal({ type: 'carryover', items });
       else
@@ -234,7 +236,7 @@ function Planner({ userId, email }) {
           x.settings.lastCarryCheck = today;
         });
     }, 1500);
-    return () => clearTimeout(t);
+    return () => clearInterval(t);
   }, [data != null, lastCarryCheck, today, tour, modal]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
@@ -264,7 +266,8 @@ function Planner({ userId, email }) {
   useEffect(() => {
     if (!timerOn) return;
     const check = () => {
-      if (!needsEnforce(dataRef.current)) return;
+      // 다른 기기에서 이미 끝낸 타이머일 수 있으니 서버 내용을 받은 뒤에 확인한다
+      if (!isFresh() || !needsEnforce(dataRef.current)) return;
       let res = null;
       update((d) => {
         res = enforceLimits(d);
@@ -382,15 +385,18 @@ function Planner({ userId, email }) {
     setNotifyBanner(false);
   }
 
-  // 되돌리기용: 바꾸기 전 블록/고정 일정 상태를 저장해 두고 알림에 버튼을 단다
-  function undoAction(prev) {
+  // fn으로 바꾸고, 그때 바꾼 것만 되돌리는 버튼을 돌려준다 (그 뒤에 한 일은 그대로 둔다)
+  function updateWithUndo(fn) {
+    const pick = (d) => ({ blocks: d.blocks, fixedBlocks: d.fixedBlocks, tasks: d.tasks });
+    const before = pick(data);
+    let after = before;
+    update((d) => {
+      fn(d);
+      after = pick(d);
+    });
     return {
       label: '되돌리기',
-      onClick: () =>
-        update((d) => {
-          d.blocks = structuredClone(prev.blocks);
-          d.fixedBlocks = structuredClone(prev.fixedBlocks);
-        }),
+      onClick: () => update((d) => Object.assign(d, structuredClone(merge3(after, before, pick(d))))),
     };
   }
 
@@ -399,8 +405,6 @@ function Planner({ userId, email }) {
   }
 
   function changeItem(item, { date, start, end }) {
-    const prev = { blocks: data.blocks, fixedBlocks: data.fixedBlocks };
-    const note = '';
     if (item.kind === 'block') {
       const task = data.tasks.find((t) => t.id === item.taskId);
       const err = deadlineError(task, date);
@@ -411,13 +415,22 @@ function Planner({ userId, email }) {
     }
     const others = itemsOnDate(data, date);
     const conflicts = findConflicts(others, start, end, item.kind === 'fixed' ? `f:${item.id}:${date}` : item.uid);
-    update((d) => {
+    // 고정 일정을 다른 요일로 끌면 그 요일만 바꾼다. 이미 있는 요일로는 옮길 수 없다.
+    const from = weekdayIndex(item.date);
+    const to = weekdayIndex(date);
+    const fixed = item.kind === 'fixed' && data.fixedBlocks.find((x) => x.id === item.id);
+    const dayTaken = !!fixed && from !== to && fixed.days.includes(to);
+    if (dayTaken && fixed.start === start && fixed.end === end) {
+      toast(`${DAY_NAMES[to]}요일에는 이미 같은 일정이 있어서 옮기지 않았어요.`, 'warn');
+      return;
+    }
+    const undo = updateWithUndo((d) => {
       if (item.kind === 'fixed') {
         const fb = d.fixedBlocks.find((x) => x.id === item.id);
         if (!fb) return;
         fb.start = start;
         fb.end = end;
-        if (date !== item.date && fb.days.length === 1) fb.days = [weekdayIndex(date)];
+        if (from !== to && !dayTaken) fb.days = fb.days.map((x) => (x === from ? to : x)).sort((a, b) => a - b);
       } else {
         const b = d.blocks.find((x) => x.id === item.id);
         if (!b) return;
@@ -425,10 +438,15 @@ function Planner({ userId, email }) {
       }
     });
     if (navigator.vibrate) navigator.vibrate(8);
-    let msg = note || (item.kind === 'fixed' ? '고정 일정이 모든 주에서 함께 바뀌었어요.' : `${formatDate(date)} ${slotLabel(start)}~${slotLabel(end)}로 옮겼어요.`);
+    let msg = `${formatDate(date)} ${slotLabel(start)}~${slotLabel(end)}로 옮겼어요.`;
+    if (fixed) {
+      msg = '고정 일정이 모든 주에서 함께 바뀌었어요.';
+      if (dayTaken) msg = `시간만 바꿨어요. ${DAY_NAMES[to]}요일에는 이미 같은 일정이 있어요.`;
+      else if (from !== to) msg = `고정 일정을 ${DAY_NAMES[from]}요일에서 ${DAY_NAMES[to]}요일로 옮겼어요. 모든 주에 적용돼요.`;
+    }
     if (conflicts.length) msg = conflictMessage(conflicts);
     if (item.kind === 'block' && isPastSlot(date, start)) msg += ' 지난 시간이에요.';
-    toast(msg, conflicts.length || note ? 'warn' : 'info', undoAction(prev));
+    toast(msg, conflicts.length || dayTaken ? 'warn' : 'info', undo);
   }
 
   // 할 일을 시간표에 놓기 (끌어다 놓기, 목록에서 들고 오기)
@@ -443,11 +461,10 @@ function Planner({ userId, email }) {
     }
     const len = (task && task.duration) || 1;
     const start = Math.max(0, Math.min(slot, SLOTS - len));
-    const prev = { blocks: data.blocks, fixedBlocks: data.fixedBlocks };
     const id = uid();
     const onFixed = fixedOccupancy(data, date).slice(start, start + len).some(Boolean);
     let pushed = { moved: 0, overflow: 0 };
-    update((d) => {
+    const undo = updateWithUndo((d) => {
       d.blocks.push({
         id,
         taskId,
@@ -466,7 +483,7 @@ function Planner({ userId, email }) {
     if (pushed.moved) msg += ` 뒤 일정 ${pushed.moved}개를 뒤로 밀었어요.`;
     if (pushed.overflow) msg += ` ${pushed.overflow}개는 하루 안에 다 못 밀어서 겹쳐 있어요.`;
     if (isPastSlot(date, start)) msg += ' 지난 시간이에요.';
-    toast(msg, pushed.overflow ? 'warn' : 'info', undoAction(prev));
+    toast(msg, pushed.overflow ? 'warn' : 'info', undo);
   }
 
   function placeTask(taskId) {
@@ -560,11 +577,9 @@ function Planner({ userId, email }) {
     const block = data.blocks.find((b) => b.id === blockId);
     if (!block) return;
     const next = force ? st : block.status === st ? null : st;
-    const prevBlocks = data.blocks;
     const prevTask = data.tasks.find((x) => x.id === block.taskId);
-    const prevDone = prevTask ? !!prevTask.done : false;
     let result = { removed: 0, moved: 0 };
-    update((d) => {
+    const undo = updateWithUndo((d) => {
       const b = d.blocks.find((x) => x.id === blockId);
       if (b) b.status = next;
       const t = d.tasks.find((x) => x.id === block.taskId);
@@ -574,15 +589,6 @@ function Planner({ userId, email }) {
       }
       if (next === 'done') result = completeAndCompact(d, blockId);
     });
-    const undo = {
-      label: '되돌리기',
-      onClick: () =>
-        update((d) => {
-          d.blocks = structuredClone(prevBlocks);
-          const t = d.tasks.find((x) => x.id === block.taskId);
-          if (t) t.done = prevDone;
-        }),
-    };
     if (next === 'done' && result.removed) {
       toast(
         `뒤쪽에 있던 같은 할 일 블록 ${result.removed}개를 지웠어요.` + (result.moved ? ` 그날 일정 ${result.moved}개를 앞으로 당겼어요.` : ''),
