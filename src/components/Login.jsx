@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult } from 'firebase/auth';
 import { auth } from '../lib/firebase.js';
+import LegalLinks from './LegalLinks.jsx';
 
 const FALLBACK_CODES = ['auth/popup-blocked', 'auth/operation-not-supported-in-this-environment', 'auth/cancelled-popup-request'];
 
@@ -82,9 +83,12 @@ export default function Login() {
           {busy ? '로그인 중' : '구글 계정으로 로그인'}
         </button>
         {error && <p className="error">{error}</p>}
+        <p className="muted small agree">로그인하면 <a href="/terms" target="_blank" rel="noreferrer">이용약관</a>과 <a href="/privacy" target="_blank" rel="noreferrer">개인정보처리방침</a>에 동의하고, 만 14세 이상임을 확인하는 것으로 봐요.</p>
         <p className="muted small login-foot">
           <a href="https://jojojun.texaschess.kr/">만든 사람 jojojun</a> · <a href="https://texaschess.kr/">Texas Chess</a> ·{' '}
           <a href="https://voca.texaschess.kr/">Texas Voca</a> · <a href="https://land.texaschess.kr/">Texas Land</a>
+          <br />
+          <LegalLinks />
         </p>
       </div>
     </div>

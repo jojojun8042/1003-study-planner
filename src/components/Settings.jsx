@@ -13,14 +13,19 @@ import {
   showNotification,
   serverPushActive,
 } from '../lib/push.js';
-import { signOut } from 'firebase/auth';
-import { auth, isCloud } from '../lib/firebase.js';
+import { GoogleAuthProvider, deleteUser, reauthenticateWithPopup, signOut } from 'firebase/auth';
+import { collection, deleteDoc, doc, getDocs, query, where } from 'firebase/firestore';
+import { auth, db, isCloud } from '../lib/firebase.js';
+import { deleteAccount, deletionMessage } from '../lib/account.js';
+import LegalLinks from './LegalLinks.jsx';
 
 export default function Settings({ data, update, userId, email, onClose, toast, onTutorial, installPrompt, onInstalled }) {
   const n = data.settings.notify;
   const [perm, setPerm] = useState(permission());
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
+  const [leaving, setLeaving] = useState(''); // '' | 'ask' | 'busy'
+  const [leaveError, setLeaveError] = useState('');
   const fileRef = useRef(null);
   const ios = isIOS();
   const standalone = isStandalone();
@@ -48,6 +53,22 @@ export default function Settings({ data, update, userId, email, onClose, toast, 
   async function turnOff() {
     await disableNotifications();
     setMsg('이 기기의 서버 알림 등록을 해제했어요. 브라우저 권한은 브라우저 설정에서 끌 수 있어요.');
+  }
+
+  async function leave() {
+    setLeaving('busy');
+    setLeaveError('');
+    try {
+      await deleteAccount({
+        auth,
+        db,
+        A: { GoogleAuthProvider, deleteUser, reauthenticateWithPopup },
+        F: { collection, deleteDoc, doc, getDocs, query, where },
+      });
+    } catch (e) {
+      setLeaving('ask');
+      setLeaveError(deletionMessage(e.code));
+    }
   }
 
   function exportData() {
@@ -216,10 +237,29 @@ export default function Settings({ data, update, userId, email, onClose, toast, 
       <section className="set-sec">
         <h3>계정</h3>
         {isCloud ? (
-          <div className="set-row">
-            <span>{email} 계정으로 로그인했어요.</span>
-            <button className="btn" onClick={() => signOut(auth)}>로그아웃</button>
-          </div>
+          <>
+            <div className="set-row">
+              <span>{email} 계정으로 로그인했어요.</span>
+              <button className="btn" onClick={() => signOut(auth)}>로그아웃</button>
+            </div>
+            {!leaving ? (
+              <div className="set-row">
+                <span className="muted">더 이상 쓰지 않으면 계정을 삭제할 수 있어요.</span>
+                <button className="btn danger-text" onClick={() => setLeaving('ask')}>계정 삭제</button>
+              </div>
+            ) : (
+              <div className="notice leave" role="alertdialog" aria-label="계정 삭제">
+                <p><b>정말 계정을 삭제할까요?</b></p>
+                <p>공부 계획, 타이머 기록, 알림 정보와 로그인 계정이 지워져요. 같은 계정을 쓰는 <b>텍사스 랜드의 땅과 포인트, 랭킹 기록도 함께 지워져요.</b> 지운 뒤에는 되돌릴 수 없어요.</p>
+                <p>본인 확인을 위해 구글 로그인 창이 한 번 열려요.</p>
+                {leaveError && <p className="error">{leaveError}</p>}
+                <div className="row-btns">
+                  <button className="btn" disabled={leaving === 'busy'} onClick={() => setLeaving('')}>취소</button>
+                  <button className="btn danger" disabled={leaving === 'busy'} onClick={leave}>{leaving === 'busy' ? '삭제하는 중이에요' : '계정 삭제하기'}</button>
+                </div>
+              </div>
+            )}
+          </>
         ) : (
           <p className="muted">
             로컬 모드로 실행 중이에요. 데이터가 이 브라우저에만 저장돼요. Firebase를 연결하면 구글 로그인과 기기 간 동기화가 켜져요.
@@ -233,6 +273,11 @@ export default function Settings({ data, update, userId, email, onClose, toast, 
           <a href="https://jojojun.texaschess.kr/">만든 사람 jojojun</a> · <a href="https://texaschess.kr/">Texas Chess</a> ·{' '}
           <a href="https://voca.texaschess.kr/">Texas Voca</a> · <a href="https://land.texaschess.kr/">Texas Land</a>
         </p>
+      </section>
+
+      <section className="set-sec">
+        <h3>약관과 정책</h3>
+        <p className="muted small" style={{ margin: 0 }}><LegalLinks /></p>
       </section>
     </Modal>
   );
