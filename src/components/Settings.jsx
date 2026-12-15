@@ -231,7 +231,7 @@ export default function Settings({ data, update, userId, email, onClose, toast, 
         <h3>다른 사이트</h3>
         <p className="muted small" style={{ margin: 0 }}>
           <a href="https://jojojun.texaschess.kr/">만든 사람 jojojun</a> · <a href="https://texaschess.kr/">Texas Chess</a> ·{' '}
-          <a href="https://voca.texaschess.kr/">Texas Voca</a>
+          <a href="https://voca.texaschess.kr/">Texas Voca</a> · <a href="https://land.texaschess.kr/">Texas Land</a>
         </p>
       </section>
     </Modal>

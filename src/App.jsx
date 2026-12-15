@@ -101,6 +101,7 @@ function Icon({ name }) {
     grid: <path d="M3 3h12v12H3zM3 7.5h12M3 11.5h12M7 3v12" />,
     list: <path d="M6 5h9M6 9h9M6 13h9M3 5h.01M3 9h.01M3 13h.01" />,
     chart: <path d="M3 15h12M5 15V9M9 15V4M13 15v-4" />,
+    land: <path d="M9 2l6 3.5v7L9 16l-6-3.5v-7zM9 6.2l2.4 1.4v2.8L9 11.8l-2.4-1.4V7.6z" />,
   }[name];
   return (
     <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -693,6 +694,9 @@ function Planner({ userId, email }) {
       <button className="btn" data-tour="stats" onClick={() => setModal({ type: 'stats' })}>
         <Icon name="chart" /> <span className="lbl">통계</span>
       </button>
+      <a className="btn" href="https://land.texaschess.kr/" target="_blank" rel="noreferrer" title="텍사스 랜드 열기">
+        <Icon name="land" /> <span className="lbl">텍사스 랜드</span>
+      </a>
       <button className="btn icon-only" data-tour="settings" onClick={() => setModal({ type: 'settings' })} aria-label="설정">
         <Icon name="gear" />
       </button>
@@ -720,6 +724,7 @@ function Planner({ userId, email }) {
             <button className="btn icon-only" data-tour="subjects" onClick={() => setModal({ type: 'subjects' })} aria-label="과목"><Icon name="book" /></button>
             <button className="btn icon-only" data-tour="ai" onClick={() => setModal({ type: 'ai' })} aria-label="AI 스케줄"><Icon name="spark" /></button>
             <button className="btn icon-only" data-tour="stats" onClick={() => setModal({ type: 'stats' })} aria-label="주간 통계"><Icon name="chart" /></button>
+            <a className="btn icon-only" href="https://land.texaschess.kr/" target="_blank" rel="noreferrer" aria-label="텍사스 랜드 열기"><Icon name="land" /></a>
             <button className="btn icon-only" data-tour="settings" onClick={() => setModal({ type: 'settings' })} aria-label="설정"><Icon name="gear" /></button>
           </div>
         ) : (
