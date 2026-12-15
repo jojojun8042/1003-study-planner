@@ -5,6 +5,7 @@
 // data.timeLogs: 끝낸 기록
 //   { id, blockId, taskId, subjectId, date, start, end, studyMs, breakMs, breaks, segs }
 import { uid, plannerDate } from './data.js';
+import { limitStatus, capTime, dayEndMs } from './limits.js';
 
 const KEEP_DAYS = 400;
 
@@ -34,12 +35,15 @@ function closeSeg(t, now) {
   t.segStart = now;
 }
 
+// 한도(하루 16시간, 연속 8시간)에 걸리면 시작하지 않고 blocked에 지금 상태를 담아 돌려준다
 export function startTimer(d, blockId, now = Date.now()) {
   let finished = null;
   if (d.timer && d.timer.blockId === blockId) {
-    if (d.timer.state === 'break') resumeTimer(d, now);
-    return { finished };
+    if (d.timer.state === 'break') return { finished, blocked: resumeTimer(d, now).blocked };
+    return { finished, blocked: null };
   }
+  const st = limitStatus(d, now);
+  if (st.reason) return { finished, blocked: st };
   if (d.timer) finished = stopTimer(d, now);
   const b = d.blocks.find((x) => x.id === blockId);
   if (!b) return { finished };
@@ -54,7 +58,7 @@ export function startTimer(d, blockId, now = Date.now()) {
     segStart: now,
     segs: [],
   };
-  return { finished };
+  return { finished, blocked: null };
 }
 
 export function pauseTimer(d, now = Date.now()) {
@@ -66,9 +70,12 @@ export function pauseTimer(d, now = Date.now()) {
 
 export function resumeTimer(d, now = Date.now()) {
   const t = d.timer;
-  if (!t || t.state !== 'break') return;
+  if (!t || t.state !== 'break') return { blocked: null };
+  const st = limitStatus(d, now);
+  if (st.reason) return { blocked: st };
   closeSeg(t, now);
   t.state = 'study';
+  return { blocked: null };
 }
 
 // 끝내고 기록을 남긴다. 공부한 시간이 없으면(바로 끈 경우) 기록하지 않는다.
@@ -106,6 +113,56 @@ export function stopTimer(d, now = Date.now()) {
   const cutoff = now - KEEP_DAYS * 86400000;
   if (d.timeLogs.length > 50 && d.timeLogs[0].end < cutoff) d.timeLogs = d.timeLogs.filter((l) => l.end >= cutoff);
   return log;
+}
+
+// 오전 5시(플래너 날짜가 바뀌는 시각)에 타이머를 나눈다: 전날 몫은 기록으로 남기고 같은 블록으로 이어서 잰다
+function rollover(d, at) {
+  const t = d.timer;
+  const log = stopTimer(d, at);
+  d.timer = {
+    blockId: t.blockId,
+    taskId: t.taskId,
+    subjectId: t.subjectId,
+    date: plannerDate(new Date(at)),
+    startedAt: at,
+    state: t.state,
+    segStart: at,
+    segs: [],
+  };
+  return log;
+}
+
+// 한도 지키기. 앱을 열 때와 타이머가 도는 동안 부른다.
+// - 오전 5시를 넘겼으면 그 시각에 기록을 나눈다.
+// - 한도에 닿았으면 닿은 시각까지만 기록하고 타이머를 끝낸다 (앱을 늦게 열어도 그 시각까지만).
+// 돌려주는 값: { logs: 새로 남긴 기록들, stopped: { reason, log } | null }
+export function enforceLimits(d, now = Date.now()) {
+  const out = { logs: [], stopped: null };
+  for (let i = 0; i < 500 && d.timer; i++) {
+    const t = d.timer;
+    const end = dayEndMs(t.date, t.segStart);
+    const cap = capTime(d);
+    if (cap && cap.at <= Math.min(now, end)) {
+      const log = stopTimer(d, Math.max(t.segStart, cap.at));
+      if (log) out.logs.push(log);
+      out.stopped = { reason: cap.reason, log };
+      break;
+    }
+    if (now < end || end <= t.segStart) break;
+    const log = rollover(d, end);
+    if (log) out.logs.push(log);
+    if (d.timer.date === t.date) break;
+  }
+  return out;
+}
+
+// 지금 enforceLimits를 불러야 하는지 (데이터를 바꾸지 않고 확인만)
+export function needsEnforce(d, now = Date.now()) {
+  const t = d && d.timer;
+  if (!t) return false;
+  if (now >= dayEndMs(t.date, t.segStart)) return true;
+  const cap = capTime(d);
+  return !!cap && cap.at <= now;
 }
 
 // 오늘(플래너 날짜 기준) 공부한 시간: 끝낸 기록 + 지금 재는 것

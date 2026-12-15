@@ -5,6 +5,7 @@ import { timerTotals, studiedOn, clock, shortClock } from '../lib/timer.js';
 import { durationLabel } from '../lib/blocks.js';
 import { permission, showNotification } from '../lib/push.js';
 import { useBackClose } from '../lib/back.js';
+import { limitStatus, blockedMessage, warnMessage, WARN_LEFT_MS } from '../lib/limits.js';
 
 // 1초마다 다시 그리기 (타이머가 돌 때만)
 export function useTick(active, ms = 1000) {
@@ -66,7 +67,8 @@ function timerInfo(data) {
 export function TimerCard({ data, blockId, onStart, onPause, onResume, onStop, onExpand }) {
   const t = data.timer;
   const mine = t && t.blockId === blockId;
-  const now = useTick(!!t);
+  // 타이머가 꺼져 있어도 한도 안내(연속 공부가 풀리는 시각 등)가 바뀌도록 가끔 다시 그린다
+  const now = useTick(true, t ? 1000 : 10000);
   const block = data.blocks.find((b) => b.id === blockId);
   if (!block) return null;
   const task = data.tasks.find((x) => x.id === block.taskId);
@@ -78,6 +80,9 @@ export function TimerCard({ data, blockId, onStart, onPause, onResume, onStop, o
   const thisBlock = studiedOn(data, block.date, { blockId }, now) + (block.date !== today ? studiedOn(data, today, { blockId }, now) : 0);
   const tot = mine ? timerTotals(t, now) : null;
   const other = t && !mine ? data.tasks.find((x) => x.id === t.taskId) : null;
+  const lim = limitStatus(data, now);
+  const blocked = !mine && lim.reason ? blockedMessage(lim) : '';
+  const resumeBlocked = mine && t.state === 'break' && lim.reason ? blockedMessage(lim) : '';
 
   return (
     <div className={'tm-card' + (mine ? ' on' : '') + (mine && t.state === 'break' ? ' rest' : '')} style={{ '--tm-c': color }} data-tour="timer-card">
@@ -93,12 +98,17 @@ export function TimerCard({ data, blockId, onStart, onPause, onResume, onStop, o
               : `쉬기 ${tot.breaks}번 · 쉰 시간 ${durationLabelMs(tot.breakMs)}`
             : `오늘 ${subj ? subj.name : '이 과목'} 공부 ${shortClock(todaySubj)} · 이 블록 계획 ${durationLabel(block.end - block.start)}`}
         </span>
-        {other && <span className="tm-warn">지금 "{other.title}"을(를) 재고 있어요. 여기서 시작하면 그 타이머는 끝나요.</span>}
+        {blocked || resumeBlocked ? (
+          <span className="tm-warn">{blocked || resumeBlocked}</span>
+        ) : (
+          <span className="tm-left">{leftLabel(lim)}</span>
+        )}
+        {other && !blocked && <span className="tm-warn">지금 "{other.title}"을(를) 재고 있어요. 여기서 시작하면 그 타이머는 끝나요.</span>}
       </div>
       {mine ? (
         <div className="tm-acts">
           {t.state === 'break' ? (
-            <button type="button" className="tm-act main" onClick={onResume}>
+            <button type="button" className="tm-act main" onClick={onResume} disabled={!!resumeBlocked}>
               <i><Play size={18} /></i>다시 시작
             </button>
           ) : (
@@ -114,12 +124,17 @@ export function TimerCard({ data, blockId, onStart, onPause, onResume, onStop, o
           </button>
         </div>
       ) : (
-        <button type="button" className="tm-play" onClick={onStart}>
+        <button type="button" className="tm-play" onClick={onStart} disabled={!!blocked}>
           <i><Play /></i>공부 시작
         </button>
       )}
     </div>
   );
+}
+
+// 한도까지 남은 시간 문구
+function leftLabel(lim) {
+  return `오늘 ${shortClock(lim.dayLeftMs)} 더 잴 수 있어요 · 연속 ${shortClock(lim.streakLeftMs)} 남았어요`;
 }
 
 function durationLabelMs(ms) {
@@ -184,6 +199,7 @@ export function FocusScreen({ data, onMin, onPause, onResume, onStop }) {
   const rest = t.state === 'break';
   const today = plannerDate(new Date(now));
   const todayAll = studiedOn(data, today, {}, now);
+  const lim = limitStatus(data, now);
   const breakLimit = breakMin * 60000;
   const over = rest && tot.curMs > breakLimit;
   const pct = rest ? Math.min(100, (tot.curMs / breakLimit) * 100) : plannedMs ? Math.min(100, (tot.studyMs / plannedMs) * 100) : 0;
@@ -225,6 +241,7 @@ export function FocusScreen({ data, onMin, onPause, onResume, onStop }) {
               ? `계획한 시간의 ${Math.round(pct)}%`
               : ''}
         </div>
+        <div className={'f-small f-limit' + (lim.leftMs <= WARN_LEFT_MS ? ' near' : '')}>{leftLabel(lim)}</div>
         <SegBar t={t} now={now} />
         <div className="f-legend">
           <span className="st">공부</span>
@@ -299,6 +316,25 @@ export function useBreakAlert(data, toast) {
     if (navigator.vibrate) navigator.vibrate([120, 80, 120]);
     if (permission() === 'granted' && document.visibilityState !== 'visible')
       showNotification('쉬는 시간이 끝났어요', `${breakMin}분 쉬었어요. 다시 공부를 시작해 볼까요?`, 'break-' + key);
+  }, [now, t, alerted]); // eslint-disable-line react-hooks/exhaustive-deps
+}
+
+// 공부 중에 한도(하루 16시간, 연속 8시간)까지 30분 남으면 한 번 알려 준다 (앱이 열려 있을 때)
+export function useLimitAlert(data, toast) {
+  const t = data && data.timer;
+  const now = useTick(!!t && t.state === 'study', 5000);
+  const [alerted, setAlerted] = useState('');
+  useEffect(() => {
+    if (!t || t.state !== 'study') return;
+    const lim = limitStatus(data, now);
+    if (lim.reason || lim.leftMs > WARN_LEFT_MS) return;
+    // 같은 날, 같은 한도에 대해서는 한 번만 알린다
+    const key = lim.near === 'day' ? `day:${lim.today}` : `streak:${Math.round((now + lim.streakLeftMs) / 60000)}`;
+    if (alerted === key) return;
+    setAlerted(key);
+    const msg = warnMessage(lim.near);
+    toast(msg, 'warn');
+    if (permission() === 'granted' && document.visibilityState !== 'visible') showNotification('공부 시간 한도가 가까워요', msg, 'limit-' + key);
   }, [now, t, alerted]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 

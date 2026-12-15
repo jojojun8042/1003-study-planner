@@ -39,8 +39,9 @@ import { addAcademyTasks, academyToastText } from './lib/academy.js';
 import { AcademyPrompt, CarryOverPrompt, carryOverCandidates } from './components/Prompts.jsx';
 import NowCard from './components/NowCard.jsx';
 import { startBackGuard, setExitHint, setBackBlocker } from './lib/back.js';
-import { FocusScreen, MiniBar, TimerEndSheet, useBreakAlert } from './components/Timer.jsx';
-import { startTimer, pauseTimer, resumeTimer, stopTimer, timerTotals, shortClock } from './lib/timer.js';
+import { FocusScreen, MiniBar, TimerEndSheet, useBreakAlert, useLimitAlert } from './components/Timer.jsx';
+import { startTimer, pauseTimer, resumeTimer, stopTimer, timerTotals, shortClock, enforceLimits, needsEnforce } from './lib/timer.js';
+import { blockedMessage, stoppedMessage } from './lib/limits.js';
 import StatsModal from './components/StatsModal.jsx';
 import Timetable from './components/Timetable.jsx';
 import BlockForm from './components/BlockForm.jsx';
@@ -244,6 +245,7 @@ function Planner({ userId, email }) {
   }, []);
 
   useBreakAlert(data, toast);
+  useLimitAlert(data, toast);
 
   // 폰의 뒤로 가기: 한 번 더 눌러야 앱에서 나간다
   useEffect(() => {
@@ -254,8 +256,28 @@ function Planner({ userId, email }) {
     setBackBlocker(tour ? () => toast('튜토리얼 중에는 앱에서 나가지 않아요. 나가려면 먼저 튜토리얼을 끝내 주세요.') : null);
   }, [tour, toast]);
 
-  // 타이머가 도는 동안 탭 제목에 시간을 보여 준다
+  // 공부 시간 한도(하루 16시간, 연속 8시간): 앱을 열 때와 타이머가 도는 동안 확인한다.
+  // 한도에 닿으면 닿은 시각까지만 기록하고 타이머를 끝낸다. 오전 5시를 넘기면 기록을 날짜별로 나눈다.
   const timerOn = !!(data && data.timer);
+  useEffect(() => {
+    if (!timerOn) return;
+    const check = () => {
+      if (!needsEnforce(dataRef.current)) return;
+      let res = null;
+      update((d) => {
+        res = enforceLimits(d);
+      });
+      if (!res || !res.stopped) return;
+      setTimerView('mini');
+      toast(stoppedMessage(res.stopped.reason), 'warn');
+      if (res.stopped.log) setModal((m) => (m && m.type !== 'block' ? m : { type: 'timerEnd', log: res.stopped.log }));
+    };
+    check();
+    const t = setInterval(check, 2000);
+    return () => clearInterval(t);
+  }, [timerOn, update, toast]);
+
+  // 타이머가 도는 동안 탭 제목에 시간을 보여 준다
   useEffect(() => {
     if (!timerOn) {
       document.title = '텍사스 플래너';
@@ -458,9 +480,20 @@ function Planner({ userId, email }) {
   const timer = {
     start(blockId) {
       let finished = null;
+      let blocked = null;
+      let stopped = null;
       update((d) => {
-        finished = startTimer(d, blockId).finished;
+        stopped = enforceLimits(d).stopped;
+        const r = startTimer(d, blockId);
+        finished = r.finished;
+        blocked = r.blocked;
       });
+      if (blocked) {
+        toast(blockedMessage(blocked), 'warn');
+        if (stopped) setTimerView('mini');
+        return;
+      }
+      if (stopped) toast(stoppedMessage(stopped.reason), 'warn');
       if (finished) toast(`하던 타이머를 끝내고 기록했어요. (${shortClock(finished.studyMs)})`);
       if (modal && modal.type === 'block') setModal(null);
       setTimerView('full');
@@ -469,16 +502,30 @@ function Planner({ userId, email }) {
       update((d) => pauseTimer(d));
     },
     resume() {
-      update((d) => resumeTimer(d));
+      let blocked = null;
+      let stopped = null;
+      update((d) => {
+        stopped = enforceLimits(d).stopped;
+        blocked = resumeTimer(d).blocked;
+      });
+      if (stopped) {
+        setTimerView('mini');
+        toast(stoppedMessage(stopped.reason), 'warn');
+      } else if (blocked) toast(blockedMessage(blocked), 'warn');
     },
     stop() {
       let log = null;
+      let stopped = null;
       update((d) => {
-        log = stopTimer(d);
+        stopped = enforceLimits(d).stopped;
+        log = stopped ? stopped.log : stopTimer(d);
       });
       setTimerView('mini');
+      if (stopped) toast(stoppedMessage(stopped.reason), 'warn');
       if (log) setModal({ type: 'timerEnd', log });
-      else {
+      else if (stopped) {
+        if (modal && modal.type === 'block') setModal(null);
+      } else {
         if (modal && modal.type === 'block') setModal(null);
         toast('공부한 시간이 너무 짧아서 기록하지 않았어요.');
       }
