@@ -6,6 +6,7 @@ import { isIOS, isStandalone, enableNotifications, notificationsOn, notification
 // - 사용자가 그 기능을 실제로 써 보면(advance 조건) 다음 단계로 넘어간다.
 // - sel: 강조할 요소의 CSS 선택자들. 찾은 요소들을 모두 감싸는 영역이 열린다.
 // - advance: 'click'(강조한 곳을 누르면), 'next'(카드의 다음 버튼), 또는 (data, snap, env) => boolean
+// - kind: 'link'(랜드와 이어진 그림), 'done'(랜드로 이동하기 버튼), 'notify'(알림 켜기 버튼)
 // - tab: 모바일에서 그 단계를 보여 줄 탭
 function buildSteps(isMobile) {
   const iosBrowser = isIOS() && !isStandalone();
@@ -13,6 +14,13 @@ function buildSteps(isMobile) {
   const CLOSE = '.modal .modal-head [aria-label="닫기"]';
   const closed = (d, s, env) => !env.modal;
   return [
+    {
+      id: 'link',
+      kind: 'link',
+      advance: 'next',
+      title: '텍사스 랜드와 연동된 플래너예요',
+      text: '여기서 타이머로 공부하고 끝내면 1분에 1포인트가 쌓이고, 그 포인트로 텍사스 랜드에서 땅을 넓힐 수 있어요. 같은 구글 계정으로 로그인하면 따로 설정하지 않아도 이어져요.',
+    },
     {
       id: 'intro',
       advance: 'next',
@@ -233,9 +241,10 @@ function buildSteps(isMobile) {
     },
     {
       id: 'done',
+      kind: 'done',
       advance: 'next',
       title: '준비가 끝났어요',
-      text: '진행 상태 기록이 쌓이면 AI 스케줄이 남은 할 일을 잘 해내는 시간에 자동으로 넣어 줘요. 튜토리얼은 설정에서 다시 볼 수 있어요.',
+      text: '타이머로 공부하면 텍사스 랜드에 포인트가 쌓여요. 지금 가서 시작할 땅을 골라 보세요. 진행 상태 기록이 쌓이면 AI 스케줄이 남은 할 일을 잘 해내는 시간에 자동으로 넣어 줘요. 튜토리얼은 설정에서 다시 볼 수 있어요.',
     },
   ];
 }
@@ -479,7 +488,19 @@ export default function Tutorial({ data, isMobile, modal, timerView, userId, onD
       >
         <div className="tour-count">{counter}</div>
         <h3>{step.title}</h3>
+        {step.kind === 'link' && (
+          <div className="link-pic">
+            <div className="from"><img src="/icon-192.png" alt="" /><b>텍사스 플래너</b><small>타이머로 공부</small></div>
+            <span className="join">1분<br />= 1포인트</span>
+            <div className="to"><img src="/land-icon.svg" alt="" /><b>텍사스 랜드</b><small>땅 넓히기</small></div>
+          </div>
+        )}
         <p>{step.text}</p>
+        {step.kind === 'done' && (
+          <a className="btn wide-btn land-go" href="https://land.texaschess.kr/" target="_blank" rel="noreferrer" onClick={onDone}>
+            텍사스 랜드로 이동하기
+          </a>
+        )}
         {step.kind === 'notify' && step.canEnable && notificationSupported() && !notificationsOn() && (
           <button className="btn primary wide-btn" onClick={turnOn}>
             알림 켜기
@@ -494,7 +515,7 @@ export default function Tutorial({ data, isMobile, modal, timerView, userId, onD
             <span className="spacer" />
             {showNext && (
               <button className="btn primary" onClick={() => (last ? onDone() : go(i + 1))}>
-                {last ? '시작하기' : i === 0 ? '시작하기' : '다음'}
+                {last ? '플래너 시작하기' : i === 0 ? '알겠어요' : '다음'}
               </button>
             )}
           </div>
