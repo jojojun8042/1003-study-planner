@@ -29,7 +29,7 @@ export default function NowCard({ data, today, nowSlot, onStatus, onShow, onPlay
     const fb = data.fixedBlocks.find((f) => f.id === it.id);
     return fixedColor(data, fb) || '#9aa0a6';
   };
-  // 지금 할 일 블록이나 고정 일정(학교 빼고)이 있으면 바로 타이머를 시작할 수 있게
+  // 지금 할 일 블록이나 공부 종류의 고정 일정이 있으면 바로 타이머를 시작할 수 있게
   const timeable = current && (current.kind === 'block' || canTimeFixed(data.fixedBlocks.find((f) => f.id === current.id)));
   const playable = timeable && !(data.timer && data.timer.blockId === current.id) ? current : null;
   const focus = current && current.kind === 'block' ? current : justEnded;

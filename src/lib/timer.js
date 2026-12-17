@@ -10,10 +10,10 @@ import { limitStatus, capTime, dayEndMs } from './limits.js';
 
 const KEEP_DAYS = 400;
 
-// 타이머로 잴 수 있는 것: 할 일 블록, 그리고 학교가 아닌 고정 일정
-export const canTimeFixed = (fb) => !!fb && fb.type !== 'school';
+// 타이머로 잴 수 있는 것: 할 일 블록, 그리고 종류가 공부인 고정 일정
+export const canTimeFixed = (fb) => !!fb && fb.type === 'study';
 
-// id로 블록이나 고정 일정을 찾는다. 잴 수 없으면 null.
+// id로 블록이나 고정 일정을 찾는다. 없으면 null.
 export function timerTarget(data, id) {
   const block = data.blocks.find((x) => x.id === id);
   if (block) {
@@ -21,7 +21,7 @@ export function timerTarget(data, id) {
     return { block, fixed: null, title: task ? task.title : '할 일', subjectId: (task && task.subjectId) || '', start: block.start, end: block.end };
   }
   const fixed = data.fixedBlocks.find((x) => x.id === id);
-  if (!canTimeFixed(fixed)) return null;
+  if (!fixed) return null;
   return { block: null, fixed, title: fixed.title || '고정 일정', subjectId: fixed.subjectId || '', start: fixed.start, end: fixed.end };
 }
 
@@ -59,7 +59,7 @@ export function startTimer(d, blockId, now = Date.now()) {
     return { finished, blocked: null };
   }
   const target = timerTarget(d, blockId);
-  if (!target) return { finished, blocked: null };
+  if (!target || (target.fixed && !canTimeFixed(target.fixed))) return { finished, blocked: null };
   const st = limitStatus(d, now);
   if (st.reason) return { finished, blocked: st };
   if (d.timer) finished = stopTimer(d, now);

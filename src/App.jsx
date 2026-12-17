@@ -37,7 +37,8 @@ import { startUpdateWatcher, consumeUpdatedFlag } from './lib/update.js';
 import { taskDrag, swallowNextClick } from './lib/dnd.js';
 import { deadlineError, pushLaterBlocks, fixedOccupancy, durationLabel, completeAndCompact } from './lib/blocks.js';
 import { addAcademyTasks, academyToastText } from './lib/academy.js';
-import { AcademyPrompt, CarryOverPrompt, carryOverCandidates } from './components/Prompts.jsx';
+import { AcademyPrompt, CarryOverPrompt, carryOverCandidates, NewsModal } from './components/Prompts.jsx';
+import { NEWS, shouldShowNews } from './lib/news.js';
 import NowCard from './components/NowCard.jsx';
 import { startBackGuard, setExitHint, setBackBlocker } from './lib/back.js';
 import { FocusScreen, MiniBar, TimerEndSheet, useBreakAlert, useLimitAlert } from './components/Timer.jsx';
@@ -218,6 +219,21 @@ function Planner({ userId, email }) {
       clearTimeout(first);
     };
   }, [update, toast]);
+
+  // 새 소식: 들어왔을 때 한 번만 보여 준다 (다른 창이나 튜토리얼, 큰 타이머 화면이 닫힌 뒤에)
+  const newsWaiting = shouldShowNews(data) && !tour && !modal && !(data.timer && timerView === 'full');
+  useEffect(() => {
+    if (!newsWaiting) return;
+    const t = setInterval(() => {
+      if (modalRef.current || tourRef.current || !isFresh() || !shouldShowNews(dataRef.current)) return;
+      clearInterval(t);
+      setModal({ type: 'news' });
+      update((x) => {
+        x.settings.seenNews = NEWS.id;
+      });
+    }, 500);
+    return () => clearInterval(t);
+  }, [newsWaiting, isFresh, update]);
 
   // 하루 처음 열 때: 어제 못 한 일이 있으면 오늘 빈 시간에 넣을지 묻는다
   const lastCarryCheck = data ? data.settings.lastCarryCheck : null;
@@ -847,6 +863,7 @@ function Planner({ userId, email }) {
           timer={timer}
         />
       )}
+      {modal && modal.type === 'news' && <NewsModal onClose={closeModal} />}
       {modal && modal.type === 'timerEnd' && (
         <TimerEndSheet
           data={data}
@@ -930,6 +947,7 @@ function Planner({ userId, email }) {
             if (!data.settings.tutorialDone) {
               update((d) => {
                 d.settings.tutorialDone = true;
+                d.settings.seenNews = NEWS.id; // 처음 온 사람에게는 지난 소식을 보여 주지 않는다
               });
             }
           }}

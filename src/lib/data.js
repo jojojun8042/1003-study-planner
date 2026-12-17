@@ -16,6 +16,7 @@ export const FIXED_COLOR = '#9aa0a6';
 export const FIXED_TYPES = [
   { value: 'school', label: '학교' },
   { value: 'academy', label: '학원' },
+  { value: 'study', label: '공부' },
   { value: 'etc', label: '그 외' },
 ];
 export const NO_SUBJECT_COLOR = '#4f6d8a';
@@ -90,6 +91,7 @@ export function defaultData() {
     timeLogs: [],
     settings: {
       tutorialDone: false,
+      seenNews: '', // 마지막으로 본 새 소식 (news.js)
       lastCarryCheck: '',
       academy: { auto: false, review: true, homework: true, extra: false },
       timer: { breakMin: 10 },
@@ -192,11 +194,11 @@ export function subjectColor(data, subjectId) {
   return s ? s.color : NO_SUBJECT_COLOR;
 }
 
-// 고정 일정의 표시 색: 직접 고른 색 > 학원이면 그 과목 색 > 없음(회색)
+// 고정 일정의 표시 색: 직접 고른 색 > 학원이나 공부면 그 과목 색 > 없음(회색)
 export function fixedColor(data, fb) {
   if (!fb) return '';
   if (fb.color) return fb.color;
-  if (fb.type === 'academy' && fb.subjectId) {
+  if (['academy', 'study'].includes(fb.type) && fb.subjectId) {
     const s = (data.subjects || []).find((x) => x.id === fb.subjectId);
     if (s) return s.color;
   }

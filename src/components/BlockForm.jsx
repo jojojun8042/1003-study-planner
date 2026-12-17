@@ -108,7 +108,8 @@ export default function BlockForm({ data, update, init, onClose, toast, onReinse
   const [error, setError] = useState('');
   const [askDelete, setAskDelete] = useState(false);
   const [colorOpen, setColorOpen] = useState(false);
-  const academySubj = f.ftype === 'academy' && f.subjectId ? data.subjects.find((x) => x.id === f.subjectId) || null : null;
+  const hasSubject = f.ftype === 'academy' || f.ftype === 'study';
+  const academySubj = hasSubject && f.subjectId ? data.subjects.find((x) => x.id === f.subjectId) || null : null;
   const [askReinsert, setAskReinsert] = useState(false);
   // 학원 회차: 오늘 이후 첫 수업이 몇 회인지 (직접 바꾸면 sessionEdit에 담긴다)
   const [sessionEdit, setSessionEdit] = useState(null);
@@ -253,7 +254,7 @@ export default function BlockForm({ data, update, init, onClose, toast, onReinse
           memo: f.memo,
           notifyBefore,
           type: f.ftype || 'etc',
-          subjectId: f.ftype === 'academy' ? f.subjectId || '' : '',
+          subjectId: hasSubject ? f.subjectId || '' : '',
           color: f.color || '',
         });
         if (!fb.color) delete fb.color;
@@ -466,7 +467,7 @@ export default function BlockForm({ data, update, init, onClose, toast, onReinse
         </div>
       )}
 
-      {timer && (block || canTimeFixed(fixed)) && (
+      {timer && (block || canTimeFixed(fixed) || (fixed && data.timer && data.timer.blockId === fixed.id)) && (
         <TimerCard
           data={data}
           blockId={(block || fixed).id}
@@ -541,7 +542,7 @@ export default function BlockForm({ data, update, init, onClose, toast, onReinse
         </>
       ) : (
         <>
-        <Field label="종류" hint={f.ftype === 'academy' ? '학원 수업이 끝나면 복습, 숙제, 추가 공부 할 일을 추가할지 물어봐요. 회차는 아래에서 직접 정할 수 있어요.' : null}>
+        <Field label="종류" hint={f.ftype === 'academy' ? '학원 수업이 끝나면 복습, 숙제, 추가 공부 할 일을 추가할지 물어봐요. 회차는 아래에서 직접 정할 수 있어요.' : f.ftype === 'study' ? '할 일처럼 타이머로 공부 시간을 잴 수 있어요. 저장한 뒤 일정을 누르면 공부 시작 버튼이 나와요.' : null}>
           <div className="chips">
             {FIXED_TYPES.map((t) => (
               <button
@@ -555,7 +556,7 @@ export default function BlockForm({ data, update, init, onClose, toast, onReinse
             ))}
           </div>
         </Field>
-        {f.ftype === 'academy' && (
+        {hasSubject && (
           <SubjectSelect
             data={data}
             update={update}

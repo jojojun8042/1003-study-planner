@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import Modal from './Modal.jsx';
 import { Check } from './Fields.jsx';
-import { STATUS, formatDate, subjectColor, uid } from '../lib/data.js';
+import { STATUS, FIXED_TYPES, formatDate, subjectColor, uid } from '../lib/data.js';
 import { ACADEMY_ITEMS, addAcademyTasks, markAcademyDone, academyToastText } from '../lib/academy.js';
+import { NEWS } from '../lib/news.js';
 import { findEarliestFree, durationLabel } from '../lib/blocks.js';
 
 // 학원 수업이 끝났을 때: 복습 / 숙제 / 추가 공부 중 고른 할 일을 만든다 (블록은 만들지 않는다)
@@ -168,6 +169,20 @@ export function CarryOverPrompt({ data, update, items, today, nowSlot, onClose, 
           </button>
         ))}
       </div>
+    </Modal>
+  );
+}
+
+// 새 소식 (한 번만 보인다)
+export function NewsModal({ onClose }) {
+  return (
+    <Modal title={NEWS.title} onClose={onClose} footer={<button className="btn primary" onClick={onClose}>알겠어요</button>}>
+      <div className="news-pic chips" aria-hidden="true">
+        {FIXED_TYPES.map((t) => (
+          <span key={t.value} className={'chip' + (t.value === 'study' ? ' on' : '')}>{t.label}</span>
+        ))}
+      </div>
+      <ul className="news-list">{NEWS.points.map((p) => <li key={p}>{p}</li>)}</ul>
     </Modal>
   );
 }
