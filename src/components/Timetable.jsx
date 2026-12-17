@@ -566,7 +566,8 @@ function BlockView({ it, rowH, handle, lookups, onDown, flash, onToggleLock, gap
     cat = c ? c.name : '';
   }
   const fg = it.kind === 'fixed' && !fixedColor(lookups.data, fb) ? '#ffffff' : textColorFor(bg);
-  const timing = it.kind === 'block' && lookups.timer && lookups.timer.blockId === it.id;
+  // 고정 일정은 매주 나오므로 재고 있는 날짜에만 표시한다
+  const timing = lookups.timer && lookups.timer.blockId === it.id && (it.kind === 'block' || it.date === lookups.timer.date);
   const cls = [
     'blk',
     it.kind,

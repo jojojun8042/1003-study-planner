@@ -4,6 +4,7 @@ import { Field, TimeRange, SubjectSelect, CategorySelect, Check, DurationSelect 
 import { Select, DateField } from './Pickers.jsx';
 import { ColorPicker } from './SubjectManager.jsx';
 import { TimerCard } from './Timer.jsx';
+import { canTimeFixed } from '../lib/timer.js';
 import {
   DAY_NAMES,
   NOTIFY_OPTIONS,
@@ -465,11 +466,11 @@ export default function BlockForm({ data, update, init, onClose, toast, onReinse
         </div>
       )}
 
-      {block && timer && (
+      {timer && (block || canTimeFixed(fixed)) && (
         <TimerCard
           data={data}
-          blockId={block.id}
-          onStart={() => timer.start(block.id)}
+          blockId={(block || fixed).id}
+          onStart={() => timer.start((block || fixed).id)}
           onPause={timer.pause}
           onResume={timer.resume}
           onStop={timer.stop}

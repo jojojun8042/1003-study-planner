@@ -301,7 +301,7 @@ function Planner({ userId, email }) {
       if (!d || !d.timer) return;
       const task = d.tasks.find((x) => x.id === d.timer.taskId);
       const tot = timerTotals(d.timer);
-      document.title = `${d.timer.state === 'break' ? '쉬는 중' : shortClock(tot.studyMs)} · ${task ? task.title : '공부'}`;
+      document.title = `${d.timer.state === 'break' ? '쉬는 중' : shortClock(tot.studyMs)} · ${d.timer.title || (task ? task.title : '공부')}`;
     };
     tick();
     const t = setInterval(tick, 1000);

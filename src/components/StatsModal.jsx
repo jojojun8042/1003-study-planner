@@ -33,8 +33,10 @@ function timerSummary(data, days) {
     r.study += l.studyMs / 60000;
     r.brk += l.breakMs / 60000;
     r.breaks += l.breaks;
-    const key = l.subjectId && subj[l.subjectId] ? l.subjectId : '';
-    const e = (r.bySubject[key] ||= { name: key ? subj[key].name : '과목 없음', color: key ? subj[key].color : NO_SUBJECT_COLOR, min: 0 });
+    // 과목이 없는 고정 일정은 일정 이름으로 나눈다
+    const has = l.subjectId && subj[l.subjectId];
+    const key = has ? l.subjectId : l.title ? 'fixed:' + l.title : '';
+    const e = (r.bySubject[key] ||= { name: has ? has.name : l.title || '과목 없음', color: has ? has.color : NO_SUBJECT_COLOR, min: 0 });
     e.min += l.studyMs / 60000;
     for (const [k, s0, e0] of l.segs || []) {
       if (k !== 's') continue;

@@ -1,6 +1,7 @@
 // 공부 타이머
 // data.timer: 지금 재고 있는 타이머 하나 (없으면 null). 시각은 모두 ms(Date.now()).
 //   { blockId, taskId, subjectId, date, startedAt, state: 'study'|'break', segStart, segs: [[k, s, e]] }
+//   blockId는 할 일 블록이나 고정 일정의 id. 고정 일정이면 taskId가 비고 title에 일정 이름이 들어간다.
 //   segs에는 끝난 구간만 들어간다. k는 's'(공부) 또는 'b'(쉼).
 // data.timeLogs: 끝낸 기록
 //   { id, blockId, taskId, subjectId, date, start, end, studyMs, breakMs, breaks, segs }
@@ -8,6 +9,21 @@ import { plannerDate } from './data.js';
 import { limitStatus, capTime, dayEndMs } from './limits.js';
 
 const KEEP_DAYS = 400;
+
+// 타이머로 잴 수 있는 것: 할 일 블록, 그리고 학교가 아닌 고정 일정
+export const canTimeFixed = (fb) => !!fb && fb.type !== 'school';
+
+// id로 블록이나 고정 일정을 찾는다. 잴 수 없으면 null.
+export function timerTarget(data, id) {
+  const block = data.blocks.find((x) => x.id === id);
+  if (block) {
+    const task = data.tasks.find((x) => x.id === block.taskId);
+    return { block, fixed: null, title: task ? task.title : '할 일', subjectId: (task && task.subjectId) || '', start: block.start, end: block.end };
+  }
+  const fixed = data.fixedBlocks.find((x) => x.id === id);
+  if (!canTimeFixed(fixed)) return null;
+  return { block: null, fixed, title: fixed.title || '고정 일정', subjectId: fixed.subjectId || '', start: fixed.start, end: fixed.end };
+}
 
 export function timerTotals(timer, now = Date.now()) {
   if (!timer) return { studyMs: 0, breakMs: 0, curMs: 0, breaks: 0 };
@@ -42,16 +58,16 @@ export function startTimer(d, blockId, now = Date.now()) {
     if (d.timer.state === 'break') return { finished, blocked: resumeTimer(d, now).blocked };
     return { finished, blocked: null };
   }
+  const target = timerTarget(d, blockId);
+  if (!target) return { finished, blocked: null };
   const st = limitStatus(d, now);
   if (st.reason) return { finished, blocked: st };
   if (d.timer) finished = stopTimer(d, now);
-  const b = d.blocks.find((x) => x.id === blockId);
-  if (!b) return { finished };
-  const task = d.tasks.find((x) => x.id === b.taskId);
   d.timer = {
     blockId,
-    taskId: b.taskId,
-    subjectId: (task && task.subjectId) || '',
+    taskId: target.block ? target.block.taskId : '',
+    subjectId: target.subjectId,
+    ...(target.fixed ? { title: target.title } : {}),
     date: plannerDate(new Date(now)),
     startedAt: now,
     state: 'study',
@@ -100,6 +116,7 @@ export function stopTimer(d, now = Date.now()) {
     blockId: t.blockId,
     taskId: t.taskId,
     subjectId: t.subjectId,
+    ...(t.title ? { title: t.title } : {}),
     date: t.date,
     start: t.startedAt,
     end: segs.length ? segs[segs.length - 1][2] : now,
@@ -123,6 +140,7 @@ function rollover(d, at) {
     blockId: t.blockId,
     taskId: t.taskId,
     subjectId: t.subjectId,
+    ...(t.title ? { title: t.title } : {}),
     date: plannerDate(new Date(at)),
     startedAt: at,
     state: t.state,
