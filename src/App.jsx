@@ -170,8 +170,12 @@ function Planner({ userId, email }) {
   }, [userId]);
 
   // 날짜가 바뀌는 것(오전 5시)을 반영
+  const [, redraw] = useState(0);
   useEffect(() => {
-    const t = setInterval(() => setToday(todayKey()), 60000);
+    const t = setInterval(() => {
+      setToday(todayKey());
+      redraw(Date.now()); // 지금 할 일 카드가 시간에 맞춰 바뀌게
+    }, 30000);
     return () => clearInterval(t);
   }, []);
 

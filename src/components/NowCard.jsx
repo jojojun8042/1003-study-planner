@@ -18,7 +18,7 @@ export default function NowCard({ data, today, nowSlot, onRate, onShow, onPlay }
   const current = items.find((it) => it.start <= nowSlot && nowSlot < it.end && it.kind === 'block') ||
     items.find((it) => it.start <= nowSlot && nowSlot < it.end);
   const next = items.find((it) => it.start >= nowSlot && it !== current);
-  const justEnded = !current || current.kind !== 'block'
+  const justEnded = !current
     ? [...items].reverse().find((it) => it.kind === 'block' && !it.status && it.end <= nowSlot && nowSlot - it.end <= 2)
     : null;
 
@@ -33,7 +33,6 @@ export default function NowCard({ data, today, nowSlot, onRate, onShow, onPlay }
   // 지금 할 일 블록이나 공부 종류의 고정 일정이 있으면 바로 타이머를 시작할 수 있게
   const timeable = current && (current.kind === 'block' || canTimeFixed(data.fixedBlocks.find((f) => f.id === current.id)));
   const playable = timeable && !(data.timer && data.timer.blockId === current.id) ? current : null;
-  const focus = current && current.kind === 'block' ? current : justEnded;
 
   return (
     <div className="nowcard" data-tour="now-card">
@@ -80,9 +79,9 @@ export default function NowCard({ data, today, nowSlot, onRate, onShow, onPlay }
           </button>
         )}
       </div>
-      {focus && (
+      {justEnded && (
         <div className="now-status">
-          <RateBar key={focus.id} data={data} block={data.blocks.find((b) => b.id === focus.id)} onPick={onRate} compact />
+          <RateBar key={justEnded.id} data={data} block={data.blocks.find((b) => b.id === justEnded.id)} onPick={onRate} compact />
         </div>
       )}
     </div>
