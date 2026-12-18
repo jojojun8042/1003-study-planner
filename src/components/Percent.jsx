@@ -96,7 +96,7 @@ export function ProgressLine({ data, taskId }) {
   return (
     <div className="pct-line">
       <span className="pct-bar" aria-hidden="true"><i style={{ width: pct + '%', background: rateColor(pct) }} /></span>
-      <span>{pct}% 했어요. {durationLabel(needSlots(data, taskId))} 남았어요.</span>
+      <span>{durationLabel(needSlots(data, taskId))} 남음</span>
     </div>
   );
 }
