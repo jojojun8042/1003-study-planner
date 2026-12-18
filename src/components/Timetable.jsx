@@ -1,3 +1,4 @@
+import { needSlots } from '../lib/progress.js';
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import {
   SLOTS,
@@ -440,7 +441,7 @@ const Timetable = forwardRef(function Timetable(
                   if (!e.dataTransfer.types.includes('text/task-id')) return;
                   e.preventDefault();
                   const task = taskDrag.taskId ? lookups.tasks[taskDrag.taskId] : null;
-                  const dlen = (task && task.duration) || 1;
+                  const dlen = task ? needSlots(data, task.id) : 1;
                   const start = clamp(slotAt(e.clientY), 0, SLOTS - dlen);
                   const subj = task && lookups.subjects[task.subjectId];
                   const invalid = !!(task && task.deadline && days[i] > task.deadline);
@@ -617,7 +618,7 @@ function BlockView({ it, rowH, handle, lookups, onDown, flash, onToggleLock, gap
           </div>
         )}
         {memo && len >= 3 && <div className="blk-memo">{memo}</div>}
-        {it.status && len >= 2 && <div className="blk-status">{STATUS[it.status].label}</div>}
+        {it.status && len >= 2 && <div className="blk-status">{STATUS[it.status].label}{it.progress ? ` ${it.progress}%` : ''}</div>}
       </div>
       {it.dragging && (
         <div className="blk-drag-time">

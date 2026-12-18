@@ -12,6 +12,7 @@ import {
   durationLabel,
   deadlineError,
 } from '../lib/blocks.js';
+import { needSlots, progressOf } from '../lib/progress.js';
 
 const DEFAULT_DURATION = 2; // 1시간
 
@@ -43,6 +44,7 @@ export default function TaskForm({ data, update, taskId, today, nowSlot, onClose
   const [askDelete, setAskDelete] = useState(false);
   const set = (p) => setF((x) => ({ ...x, ...p }));
 
+  const pct = task ? progressOf(data, task.id) : null;
   const blocks = task
     ? data.blocks.filter((b) => b.taskId === task.id).sort((a, b) => a.date.localeCompare(b.date) || a.start - b.start)
     : [];
@@ -187,7 +189,7 @@ export default function TaskForm({ data, update, taskId, today, nowSlot, onClose
       <DurationSelect
         value={f.duration}
         onChange={(v) => set({ duration: v })}
-        hint="시간표에 넣을 때 이 길이로 블록이 만들어져요."
+        hint={pct ? `${pct}% 했어요. 시간표에는 남은 ${durationLabel(needSlots({ ...data, tasks: [{ id: task.id, duration: f.duration }] }, task.id))}만큼 넣어요.` : '시간표에 넣을 때 이 길이로 블록이 만들어져요.'}
       />
 
       {!task && (
@@ -224,7 +226,7 @@ export default function TaskForm({ data, update, taskId, today, nowSlot, onClose
           {blocks.map((b) => (
             <div key={b.id} className="block-list-row">
               <span>{formatDate(b.date)} {slotLabel(b.start)}~{slotLabel(b.end)}</span>
-              <span className={'tag st-' + (b.status || 'none')}>{b.status ? STATUS[b.status].label : '표시 안 함'}</span>
+              <span className={'tag st-' + (b.status || 'none')}>{b.status ? STATUS[b.status].label + (b.progress ? ` ${b.progress}%` : '') : '표시 안 함'}</span>
             </div>
           ))}
         </div>

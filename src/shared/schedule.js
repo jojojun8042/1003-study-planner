@@ -135,6 +135,7 @@ export function itemsOnDate(data, dateKey) {
       title: task.title,
       taskId: task.id,
       status: b.status || null,
+      progress: b.progress || null,
       notifyBefore: b.notifyBefore ?? null,
     });
   }

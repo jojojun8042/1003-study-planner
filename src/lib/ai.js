@@ -1,6 +1,7 @@
 // AI 자동 스케줄
 // 실제 모델을 훈련하는 방식이 아니라, "AI 데이터에 추가"가 체크된 기록을 모아
 // 과목/카테고리별로 잘 해낸 시간대와 실제로 걸린 시간을 분석해서 빈 시간에 배치한다.
+import { needSlots } from './progress.js';
 import { itemsOnDate, addDays, diffDays, SLOTS, slotLabel } from './data.js';
 
 export const READY_COUNT = 50;
@@ -134,8 +135,8 @@ export function suggest(data, today, nowSlot) {
   const proposals = [];
   for (const task of targets) {
     const prof = profileFor(profiles, task);
-    // 할 일에 필요한 시간이 정해져 있으면 그 길이로, 없으면 평소 공부 길이로
-    const len = task.duration ? Math.min(SLOTS, task.duration) : Math.min(6, Math.max(1, prof.median || 2));
+    // 할 일에 필요한 시간이 정해져 있으면 그 길이로 (일부 했으면 남은 만큼), 없으면 평소 공부 길이로
+    const len = Math.min(SLOTS, needSlots(data, task.id, Math.min(6, Math.max(1, prof.median || 2))));
     const span = Math.min(14, diffDays(today, task.deadline));
     let best = null;
     for (let off = 0; off <= span; off++) {

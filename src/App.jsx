@@ -1,3 +1,5 @@
+import { applyStatus, needSlots } from './lib/progress.js';
+import { PercentSheet } from './components/Percent.jsx';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
 import { auth, isCloud } from './lib/firebase.js';
@@ -35,7 +37,7 @@ import {
 } from './lib/push.js';
 import { startUpdateWatcher, consumeUpdatedFlag } from './lib/update.js';
 import { taskDrag, swallowNextClick } from './lib/dnd.js';
-import { deadlineError, pushLaterBlocks, fixedOccupancy, durationLabel, completeAndCompact } from './lib/blocks.js';
+import { deadlineError, pushLaterBlocks, fixedOccupancy, durationLabel } from './lib/blocks.js';
 import { addAcademyTasks, academyToastText } from './lib/academy.js';
 import { AcademyPrompt, CarryOverPrompt, carryOverCandidates, NewsModal } from './components/Prompts.jsx';
 import { NEWS, shouldShowNews } from './lib/news.js';
@@ -465,7 +467,7 @@ function Planner({ userId, email }) {
       toast(err, 'warn');
       return;
     }
-    const len = (task && task.duration) || 1;
+    const len = needSlots(data, taskId);
     const start = Math.max(0, Math.min(slot, SLOTS - len));
     const id = uid();
     const onFixed = fixedOccupancy(data, date).slice(start, start + len).some(Boolean);
@@ -494,10 +496,9 @@ function Planner({ userId, email }) {
 
   function placeTask(taskId) {
     setTab('table');
-    const task = data.tasks.find((t) => t.id === taskId);
     const date = isMobile ? week[mobileDay] : week.includes(today) ? today : week[0];
     const r = defaultRange(date);
-    const len = task && task.duration ? task.duration : r.end - r.start;
+    const len = needSlots(data, taskId, r.end - r.start);
     openNewBlock({ taskId, date, start: r.start, end: Math.min(SLOTS, r.start + len) });
   }
 
@@ -586,14 +587,7 @@ function Planner({ userId, email }) {
     const prevTask = data.tasks.find((x) => x.id === block.taskId);
     let result = { removed: 0, moved: 0 };
     const undo = updateWithUndo((d) => {
-      const b = d.blocks.find((x) => x.id === blockId);
-      if (b) b.status = next;
-      const t = d.tasks.find((x) => x.id === block.taskId);
-      if (t) {
-        if (next === 'done') t.done = true;
-        else if (next === 'partial' || next === 'missed') t.done = false;
-      }
-      if (next === 'done') result = completeAndCompact(d, blockId);
+      result = applyStatus(d, blockId, next);
     });
     if (next === 'done' && result.removed) {
       toast(
@@ -601,6 +595,8 @@ function Planner({ userId, email }) {
         'info',
         undo,
       );
+    } else if (next === 'partial') {
+      setModal({ type: 'percent', blockId }); // 몇 % 했는지 묻는다
     } else if (next) {
       toast(`"${prevTask ? prevTask.title : '블록'}" 진행 상태를 바꿨어요.`, 'info', undo);
     } else {
@@ -643,7 +639,7 @@ function Planner({ userId, email }) {
     const task = data.tasks.find((t) => t.id === taskId);
     if (!task || task.done || carryRef.current) return;
     if (e.button !== undefined && e.button !== 0) return;
-    const len = task.duration || 1;
+    const len = needSlots(data, taskId);
     const st = { taskId, len, pointerId: e.pointerId, x0: e.clientX, y0: e.clientY, t0: Date.now(), moved: false };
     carryRef.current = st;
     taskDrag.carrying = true;
@@ -864,6 +860,9 @@ function Planner({ userId, email }) {
         />
       )}
       {modal && modal.type === 'news' && <NewsModal onClose={closeModal} />}
+      {modal && modal.type === 'percent' && (
+        <PercentSheet data={data} update={update} blockId={modal.blockId} onPlace={placeTask} onClose={closeModal} />
+      )}
       {modal && modal.type === 'timerEnd' && (
         <TimerEndSheet
           data={data}

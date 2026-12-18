@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { STATUS, diffDays, formatDate, subjectColor } from '../lib/data.js';
 import { taskDrag } from '../lib/dnd.js';
 import { Select } from './Pickers.jsx';
+import { ProgressLine } from './Percent.jsx';
 
 function dday(today, deadline) {
   if (!deadline) return { text: '마감일 없음', cls: '' };
@@ -118,6 +119,7 @@ export default function TaskPanel({ data, update, today, isMobile, onNewTask, on
                   {cats[t.categoryId] && <span className="tag">{cats[t.categoryId]}</span>}
                   <span className={'dday ' + (t.done ? '' : dd.cls)}>{t.deadline ? formatDate(t.deadline) + ' 마감' : ''} {t.done ? '' : dd.text}</span>
                 </div>
+                {!t.done && <ProgressLine data={data} taskId={t.id} />}
                 <div className="task-sub">
                   {blocks.length ? `${blocks.length}번 배치` : '아직 배치 안 함'}
                   {last ? ` · 마지막: ${STATUS[last].label}` : ''}

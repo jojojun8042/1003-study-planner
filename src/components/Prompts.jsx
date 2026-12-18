@@ -1,3 +1,4 @@
+import { needSlots } from '../lib/progress.js';
 import { useState } from 'react';
 import Modal from './Modal.jsx';
 import { Check } from './Fields.jsx';
@@ -82,7 +83,7 @@ export function carryOverCandidates(data, today) {
     const t = tasks[b.taskId];
     if (!t || t.done || hasFuture.has(t.id) || seen.has(t.id)) continue;
     seen.add(t.id);
-    out.push({ taskId: t.id, title: t.title, status: b.status, len: t.duration || b.end - b.start, deadline: t.deadline, subjectId: t.subjectId });
+    out.push({ taskId: t.id, title: t.title, status: b.status, len: needSlots(data, t.id, b.end - b.start), deadline: t.deadline, subjectId: t.subjectId });
   }
   return out;
 }

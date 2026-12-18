@@ -27,7 +27,6 @@ import {
 import { academyGroup } from '../shared/schedule.js';
 import { findConflicts } from '../lib/layout.js';
 import {
-  completeAndCompact,
   deadlineError,
   blocksAfterDeadline,
   duplicateTask,
@@ -36,6 +35,8 @@ import {
   findEarliestFree,
   durationLabel,
 } from '../lib/blocks.js';
+import { applyStatus, needSlots, progressOf } from '../lib/progress.js';
+import { PercentPicker, ProgressLine } from './Percent.jsx';
 
 // init 형식
 // { mode: 'new', date, start, end, kind?, taskId? }
@@ -92,7 +93,7 @@ export default function BlockForm({ data, update, init, onClose, toast, onReinse
       aiData: baseTask ? !!baseTask.aiData : !!data.settings.aiDefault,
       date,
       start: block ? block.start : init.start,
-      end: block ? block.end : baseTask && baseTask.duration ? Math.min(SLOTS, init.start + baseTask.duration) : init.end,
+      end: block ? block.end : baseTask ? Math.min(SLOTS, init.start + needSlots(data, baseTask.id, init.end - init.start)) : init.end,
       notify: block
         ? block.notifyBefore == null
           ? ''
@@ -173,7 +174,7 @@ export default function BlockForm({ data, update, init, onClose, toast, onReinse
         memo: t.memo || '',
         aiData: !!t.aiData,
         duration: t.duration || null,
-        ...(t.duration && !block ? { end: Math.min(SLOTS, f.start + t.duration) } : {}),
+        ...(!block ? { end: Math.min(SLOTS, f.start + needSlots(data, id, f.end - f.start)) } : {}),
       });
     }
   }
@@ -189,10 +190,15 @@ export default function BlockForm({ data, update, init, onClose, toast, onReinse
     return { start, ...splitAroundFixed(data, f.date, start, len) };
   }, [placingNew, data, f.date, f.start, f.end]);
 
+  // 몇 % 했는지 적어 둔 할 일은 남은 시간만큼만 넣는다
+  const curTaskId = block ? block.taskId : taskChoice;
+  const pct = kind === 'task' ? progressOf(data, curTaskId) : null;
+  const placeLen = (duration) => needSlots({ ...data, tasks: [{ id: curTaskId, duration }] }, curTaskId, f.end - f.start);
+
   // 시작 시간을 바꾸면 끝 시간이 필요한 시간만큼 따라간다
   function changeRange(start, end) {
     if (kind === 'task' && start !== f.start) {
-      const len = f.duration || f.end - f.start;
+      const len = block && pct != null ? f.end - f.start : placeLen(f.duration);
       set({ start, end: Math.min(SLOTS, start + len) });
       return;
     }
@@ -200,7 +206,7 @@ export default function BlockForm({ data, update, init, onClose, toast, onReinse
   }
 
   function changeDuration(v) {
-    set({ duration: v, ...(v && !block ? { end: Math.min(SLOTS, f.start + v) } : {}) });
+    set({ duration: v, ...(v && !block ? { end: Math.min(SLOTS, f.start + placeLen(v)) } : {}) });
   }
 
   // 새 할 일이면 날짜를 바꿀 때 마감일도 같은 만큼 움직인다
@@ -359,14 +365,7 @@ export default function BlockForm({ data, update, init, onClose, toast, onReinse
     const prevDone = prevTask ? !!prevTask.done : false;
     let result = { removed: 0, moved: 0 };
     update((d) => {
-      const b = d.blocks.find((x) => x.id === block.id);
-      if (b) b.status = next;
-      const t = d.tasks.find((x) => x.id === block.taskId);
-      if (t) {
-        if (next === 'done') t.done = true;
-        else if (next === 'partial' || next === 'missed') t.done = false;
-      }
-      if (next === 'done') result = completeAndCompact(d, block.id);
+      result = applyStatus(d, block.id, next);
     });
     if (next === 'done') {
       if (result.removed) {
@@ -427,9 +426,12 @@ export default function BlockForm({ data, update, init, onClose, toast, onReinse
 
   const notes = (
     <>
-      {kind === 'task' && f.duration && f.end - f.start !== f.duration && (
+      {placingNew && pct != null && f.end - f.start === placeLen(f.duration) && (
+        <p className="plan-preview">{pct}% 한 일이라 남은 {durationLabel(f.end - f.start)}만큼 넣어요.</p>
+      )}
+      {kind === 'task' && f.duration && !(block && pct != null) && f.end - f.start !== placeLen(f.duration) && (
         <p className="warn-text">
-          필요한 시간({durationLabel(f.duration)})과 블록 길이({durationLabel(f.end - f.start)})가 달라요. 그래도 저장할 수 있어요.
+          {pct != null ? '남은' : '필요한'} 시간({durationLabel(placeLen(f.duration))})과 블록 길이({durationLabel(f.end - f.start)})가 달라요. 그래도 저장할 수 있어요.
         </p>
       )}
       {plan && plan.segments.length > 1 && (
@@ -493,6 +495,12 @@ export default function BlockForm({ data, update, init, onClose, toast, onReinse
               </button>
             ))}
           </div>
+          {currentStatus === 'partial' && (
+            <>
+              <PercentPicker update={update} block={block} />
+              {block.progress ? <ProgressLine data={data} taskId={block.taskId} /> : null}
+            </>
+          )}
           {askReinsert && (
             <div className="notice">
               다른 시간에 다시 넣을까요?
