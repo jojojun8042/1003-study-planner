@@ -1,25 +1,30 @@
 import Modal from './Modal.jsx';
-import { progressOf, needSlots, setBlockProgress, PERCENTS } from '../lib/progress.js';
+import { progressOf, needSlots, setBlockProgress } from '../lib/progress.js';
 import { durationLabel } from '../lib/blocks.js';
 
-// "조금 남음"으로 표시한 블록에 몇 % 했는지 적는 칸
-export function PercentPicker({ update, block }) {
+// "조금 남음"으로 표시한 블록에 몇 % 했는지 적는 바. 동그라미를 좌우로 움직여 10%씩 고른다
+// 0%는 아직 안 고른 것이고, 100%는 "다 했음"이라서 90%까지만 고를 수 있다
+export function PercentPicker({ data, update, block }) {
+  const pct = block.progress || 0;
   return (
     <div className="pct">
-      <p className="pct-q">할 일 전체에서 얼마나 했나요?</p>
-      <div className="pct-row">
-        {PERCENTS.map((n) => (
-          <button
-            type="button"
-            key={n}
-            className={'pct-btn' + (block.progress === n ? ' on' : '')}
-            aria-pressed={block.progress === n}
-            onClick={() => update((d) => setBlockProgress(d, block.id, n))}
-          >
-            {n}%
-          </button>
-        ))}
-      </div>
+      <p className="pct-q">할 일 전체에서 얼마나 했나요? <b>{pct}%</b></p>
+      <input
+        type="range"
+        className="pct-range"
+        min="0"
+        max="100"
+        step="10"
+        value={pct}
+        style={{ '--p': pct / 100 }}
+        aria-label="얼마나 했는지"
+        aria-valuetext={`${pct}%`}
+        onChange={(e) => {
+          const n = Math.min(90, Number(e.target.value));
+          if (n !== pct) update((d) => setBlockProgress(d, block.id, n));
+        }}
+      />
+      <p className="pct-now">{pct ? `${durationLabel(needSlots(data, block.taskId))} 남았어요.` : '동그라미를 움직여서 골라 주세요.'}</p>
     </div>
   );
 }
@@ -57,8 +62,7 @@ export function PercentSheet({ data, update, blockId, onPlace, onClose }) {
       }
     >
       <p className="muted">{task.title}</p>
-      <PercentPicker update={update} block={block} />
-      {block.progress ? <ProgressLine data={data} taskId={task.id} /> : null}
+      <PercentPicker data={data} update={update} block={block} />
     </Modal>
   );
 }

@@ -36,7 +36,7 @@ import {
   durationLabel,
 } from '../lib/blocks.js';
 import { applyStatus, needSlots, progressOf } from '../lib/progress.js';
-import { PercentPicker, ProgressLine } from './Percent.jsx';
+import { PercentPicker } from './Percent.jsx';
 
 // init 형식
 // { mode: 'new', date, start, end, kind?, taskId? }
@@ -496,10 +496,7 @@ export default function BlockForm({ data, update, init, onClose, toast, onReinse
             ))}
           </div>
           {currentStatus === 'partial' && (
-            <>
-              <PercentPicker update={update} block={block} />
-              {block.progress ? <ProgressLine data={data} taskId={block.taskId} /> : null}
-            </>
+            <PercentPicker data={data} update={update} block={block} />
           )}
           {askReinsert && (
             <div className="notice">

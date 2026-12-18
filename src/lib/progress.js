@@ -2,8 +2,6 @@
 // %는 할 일 전체에서 얼마나 했는지이고, 표시한 블록에 남긴다 (block.progress)
 import { completeAndCompact } from './blocks.js';
 
-export const PERCENTS = [10, 20, 30, 40, 50, 60, 70, 80, 90];
-
 const marked = (data, taskId) =>
   data.blocks
     .filter((b) => b.taskId === taskId && b.status === 'partial' && b.progress)

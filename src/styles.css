@@ -1513,14 +1513,23 @@ a.btn { color: inherit; text-decoration: none; }
 .news-list { margin: 0; padding-left: 20px; display: grid; gap: 9px; line-height: 1.6; word-break: keep-all; }
 
 /* 조금 남음: 몇 % 했는지 */
-.pct-q { margin: 6px 0 8px; font-weight: 650; font-size: 14px; }
-.pct-row { display: grid; grid-template-columns: repeat(9, 1fr); gap: 4px; }
-.pct-btn {
-  height: 40px; padding: 0; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: inherit;
-  font-size: 13px; font-weight: 600; cursor: pointer; font-variant-numeric: tabular-nums;
+.pct-q { margin: 6px 0 2px; font-weight: 650; font-size: 14px; display: flex; justify-content: space-between; align-items: baseline; }
+.pct-q b { font-size: 20px; font-variant-numeric: tabular-nums; }
+.pct-range {
+  -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 44px; margin: 0; padding: 0; border: 0;
+  background: transparent; cursor: pointer; touch-action: pan-y;
+  --fill: linear-gradient(to right, #e39b1b calc(14px + (100% - 28px) * var(--p)), var(--line) 0);
 }
-.pct-btn.on { background: #e39b1b; border-color: #e39b1b; color: #fff; }
-@media (max-width: 480px) { .pct-row { grid-template-columns: repeat(5, 1fr); gap: 6px; } }
+.pct-range::-webkit-slider-runnable-track { height: 10px; border-radius: 5px; background: var(--fill); }
+.pct-range::-moz-range-track { height: 10px; border-radius: 5px; background: var(--fill); }
+.pct-range::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 28px; height: 28px; margin-top: -9px; border-radius: 50%; border: 3px solid #e39b1b; background: #fff;
+  box-shadow: 0 2px 6px rgba(18, 24, 40, 0.25);
+}
+.pct-range::-moz-range-thumb { width: 22px; height: 22px; border-radius: 50%; border: 3px solid #e39b1b; background: #fff; }
+.pct-range:focus { outline: none; box-shadow: none; }
+.pct-range:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 4px var(--accent-soft), 0 0 0 5px var(--accent); }
+.pct-now { margin: 0; font-size: 13px; color: var(--muted); }
 .pct-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 6px; font-size: 12.5px; font-weight: 600; word-break: keep-all; }
 .pct-bar { width: 72px; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
 .pct-bar i { display: block; height: 100%; background: #e39b1b; }

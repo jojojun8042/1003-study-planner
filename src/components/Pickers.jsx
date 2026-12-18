@@ -1,4 +1,5 @@
 import { useBackClose } from '../lib/back.js';
+import { useSheetDrag } from '../lib/sheetDrag.js';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { SLOTS, DAY_NAMES, weekdayIndex, addDays, todayKey } from '../lib/data.js';
@@ -12,6 +13,7 @@ const isMobileView = () => window.matchMedia('(max-width: 760px)').matches;
 export function PickerSheet({ open, onClose, title, anchor, children, footer, wide }) {
   const [pos, setPos] = useState(null);
   useBackClose(!!open, onClose);
+  const { dy, closing, grab, style } = useSheetDrag(onClose);
   const mobile = isMobileView();
 
   useLayoutEffect(() => {
@@ -37,10 +39,16 @@ export function PickerSheet({ open, onClose, title, anchor, children, footer, wi
 
   if (!open) return null;
   return createPortal(
-    <div className={'psheet-back' + (mobile ? ' mobile' : '')} onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className={'psheet' + (mobile ? ' mobile' : '')} style={mobile ? undefined : pos || { visibility: 'hidden' }} role="dialog" aria-label={title}>
-        {mobile && <div className="sheet-handle" aria-hidden="true" />}
-        {title && <div className="psheet-head">{title}</div>}
+    <div
+      className={'psheet-back' + (mobile ? ' mobile' : '') + (closing ? ' closing' : '')}
+      onPointerDown={(e) => e.target === e.currentTarget && onClose()}
+      style={mobile && dy ? { background: `rgba(17, 22, 33, ${Math.max(0, 0.38 - dy / 900)})` } : undefined}
+    >
+      <div className={'psheet' + (mobile ? ' mobile' : '')} style={mobile ? style : pos || { visibility: 'hidden' }} role="dialog" aria-label={title}>
+        <div className="modal-grab" {...grab}>
+          {mobile && <div className="sheet-handle" aria-hidden="true" />}
+          {title && <div className="psheet-head">{title}</div>}
+        </div>
         <div className="psheet-body">{children}</div>
         {footer && <div className="psheet-foot">{footer}</div>}
       </div>
