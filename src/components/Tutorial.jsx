@@ -172,11 +172,11 @@ function buildSteps(isMobile) {
     },
     {
       id: 'status',
-      sel: ['.modal .es-sum', '.modal .status-row'],
+      sel: ['.modal .es-sum', '.modal .rate'],
       inModal: true,
       advance: (d, s) => d.blocks.some((b) => s.status[b.id] !== undefined && (b.status || null) !== s.status[b.id]),
       title: '진행 상태 표시하기',
-      text: '공부한 시간과 쉰 시간이 정리돼요. "다 했음", "조금 남음", "못 했음" 중 하나를 눌러 주세요. 블록 왼쪽에 색으로 표시되고, 못 한 일은 다음 날 오늘 빈 시간에 넣을지 물어봐요.',
+      text: '공부한 시간과 쉰 시간이 정리돼요. 동그라미를 움직여서 얼마나 했는지 골라 주세요. 0%는 못 했음, 100%는 다 했음이에요. 블록 왼쪽에 색으로 표시되고, 못 한 일은 다음 날 오늘 빈 시간에 넣을지 물어봐요.',
     },
     {
       id: 'now',

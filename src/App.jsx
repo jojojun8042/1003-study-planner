@@ -1,5 +1,4 @@
-import { applyStatus, needSlots } from './lib/progress.js';
-import { PercentSheet } from './components/Percent.jsx';
+import { applyRate, needSlots } from './lib/progress.js';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
 import { auth, isCloud } from './lib/firebase.js';
@@ -519,7 +518,7 @@ function Planner({ userId, email }) {
     setTimeout(() => ttRef.current && ttRef.current.scrollToSlot(start), 80);
   }
 
-  // 지금 할 일 카드에서 진행 상태 바꾸기 (입력창의 상태 버튼과 같은 동작)
+  // 지금 할 일 카드에서 진행 상태 바꾸기
   // 타이머
   const timer = {
     start(blockId) {
@@ -580,27 +579,23 @@ function Planner({ userId, email }) {
     },
   };
 
-  function setBlockStatus(blockId, st, force = false) {
+  // 얼마나 했는지 남기기. quiet: 고른 값이 창에 그대로 보이면 알림을 띄우지 않는다
+  function setBlockRate(blockId, pct, quiet) {
     const block = data.blocks.find((b) => b.id === blockId);
     if (!block) return;
-    const next = force ? st : block.status === st ? null : st;
-    const prevTask = data.tasks.find((x) => x.id === block.taskId);
+    const task = data.tasks.find((x) => x.id === block.taskId);
     let result = { removed: 0, moved: 0 };
     const undo = updateWithUndo((d) => {
-      result = applyStatus(d, blockId, next);
+      result = applyRate(d, blockId, pct);
     });
-    if (next === 'done' && result.removed) {
+    if (result.removed) {
       toast(
         `뒤쪽에 있던 같은 할 일 블록 ${result.removed}개를 지웠어요.` + (result.moved ? ` 그날 일정 ${result.moved}개를 앞으로 당겼어요.` : ''),
         'info',
         undo,
       );
-    } else if (next === 'partial') {
-      setModal({ type: 'percent', blockId }); // 몇 % 했는지 묻는다
-    } else if (next) {
-      toast(`"${prevTask ? prevTask.title : '블록'}" 진행 상태를 바꿨어요.`, 'info', undo);
-    } else {
-      toast('진행 상태 표시를 지웠어요.', 'info', undo);
+    } else if (!quiet) {
+      toast(`"${task ? task.title : '블록'}" ${pct}%로 표시했어요.`, 'info', undo);
     }
   }
 
@@ -785,7 +780,7 @@ function Planner({ userId, email }) {
       <main className="main">
         {(!isMobile || tab === 'table') && (
           <div className="ttwrap">
-          <NowCard data={data} today={today} nowSlot={nowSlot} onStatus={setBlockStatus} onShow={showNowItem} onPlay={timer.start} />
+          <NowCard data={data} today={today} nowSlot={nowSlot} onRate={setBlockRate} onShow={showNowItem} onPlay={timer.start} />
           <Timetable
             data={data}
             days={shownDays}
@@ -853,6 +848,7 @@ function Planner({ userId, email }) {
           toast={toast}
           onClose={closeModal}
           onReinsert={(taskId) => placeTask(taskId)}
+          onRate={(id, pct) => setBlockRate(id, pct, true)}
           onPlaced={reveal}
           today={today}
           nowSlot={nowSlot}
@@ -860,17 +856,15 @@ function Planner({ userId, email }) {
         />
       )}
       {modal && modal.type === 'news' && <NewsModal onClose={closeModal} />}
-      {modal && modal.type === 'percent' && (
-        <PercentSheet data={data} update={update} blockId={modal.blockId} onPlace={placeTask} onClose={closeModal} />
-      )}
       {modal && modal.type === 'timerEnd' && (
         <TimerEndSheet
           data={data}
           log={modal.log}
-          onStatus={(id, k) => {
-            closeModal();
-            setBlockStatus(id, k, true);
+          onRate={(id, pct) => {
+            if (tour) closeModal(); // 튜토리얼에서는 고르면 바로 다음 단계로 간다
+            setBlockRate(id, pct, true);
           }}
+          onPlace={placeTask}
           onClose={closeModal}
         />
       )}

@@ -8,7 +8,6 @@ import { canTimeFixed } from '../lib/timer.js';
 import {
   DAY_NAMES,
   NOTIFY_OPTIONS,
-  STATUS,
   uid,
   itemsOnDate,
   weekdayIndex,
@@ -35,8 +34,8 @@ import {
   findEarliestFree,
   durationLabel,
 } from '../lib/blocks.js';
-import { applyStatus, needSlots, progressOf } from '../lib/progress.js';
-import { PercentPicker } from './Percent.jsx';
+import { needSlots, progressOf } from '../lib/progress.js';
+import { RateBar } from './Percent.jsx';
 
 // init 형식
 // { mode: 'new', date, start, end, kind?, taskId? }
@@ -48,7 +47,7 @@ function unlinkLeftover(d, selfId, linkId) {
   if (rest.length === 1) delete rest[0].linkId;
 }
 
-export default function BlockForm({ data, update, init, onClose, toast, onReinsert, onPlaced, today, nowSlot, timer }) {
+export default function BlockForm({ data, update, init, onClose, toast, onReinsert, onRate, onPlaced, today, nowSlot, timer }) {
   const block = init.mode === 'edit-block' ? data.blocks.find((b) => b.id === init.blockId) : null;
   const fixed = init.mode === 'edit-fixed' ? data.fixedBlocks.find((f) => f.id === init.fixedId) : null;
   const baseTask = block
@@ -112,6 +111,10 @@ export default function BlockForm({ data, update, init, onClose, toast, onReinse
   const hasSubject = f.ftype === 'academy' || f.ftype === 'study';
   const academySubj = hasSubject && f.subjectId ? data.subjects.find((x) => x.id === f.subjectId) || null : null;
   const [askReinsert, setAskReinsert] = useState(false);
+  const rate = (pct) => {
+    onRate(block.id, pct);
+    setAskReinsert(pct != null && pct < 100);
+  };
   // 학원 회차: 오늘 이후 첫 수업이 몇 회인지 (직접 바꾸면 sessionEdit에 담긴다)
   const [sessionEdit, setSessionEdit] = useState(null);
   // 같은 학원으로 연결할 수 있는 다른 학원 고정 일정
@@ -357,37 +360,6 @@ export default function BlockForm({ data, update, init, onClose, toast, onReinse
     else onClose();
   }
 
-  function setStatus(st) {
-    if (!block) return;
-    const next = block.status === st ? null : st;
-    const prevBlocks = data.blocks;
-    const prevTask = data.tasks.find((x) => x.id === block.taskId);
-    const prevDone = prevTask ? !!prevTask.done : false;
-    let result = { removed: 0, moved: 0 };
-    update((d) => {
-      result = applyStatus(d, block.id, next);
-    });
-    if (next === 'done') {
-      if (result.removed) {
-        const msg =
-          `뒤쪽에 있던 같은 할 일 블록 ${result.removed}개를 지웠어요.` +
-          (result.moved ? ` 그날 일정 ${result.moved}개를 앞으로 당겼어요.` : '');
-        toast(msg, 'info', {
-          label: '되돌리기',
-          onClick: () =>
-            update((d) => {
-              d.blocks = structuredClone(prevBlocks);
-              const t = d.tasks.find((x) => x.id === block.taskId);
-              if (t) t.done = prevDone;
-            }),
-        });
-      } else {
-        toast('다 한 일로 표시했어요. 할 일 목록에서 빠져요.');
-      }
-    }
-    setAskReinsert(next === 'partial' || next === 'missed');
-  }
-
   function removeBlock(withTask) {
     update((d) => {
       d.blocks = d.blocks.filter((x) => x.id !== block.id);
@@ -483,21 +455,11 @@ export default function BlockForm({ data, update, init, onClose, toast, onReinse
 
       {block && (
         <div className="status-box">
-          <span className="field-label">진행 상태</span>
-          <div className="status-row">
-            {Object.entries(STATUS).map(([k, v]) => (
-              <button
-                key={k}
-                className={'status-btn st-' + k + (currentStatus === k ? ' on' : '')}
-                onClick={() => setStatus(k)}
-              >
-                {v.label}
-              </button>
-            ))}
+          <div className="status-head">
+            <span className="field-label">진행 상태</span>
+            {currentStatus && <button type="button" className="link-btn" onClick={() => rate(null)}>표시 지우기</button>}
           </div>
-          {currentStatus === 'partial' && (
-            <PercentPicker data={data} update={update} block={block} />
-          )}
+          <RateBar data={data} block={block} onPick={(id, pct) => rate(pct)} />
           {askReinsert && (
             <div className="notice">
               다른 시간에 다시 넣을까요?

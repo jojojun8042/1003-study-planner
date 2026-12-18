@@ -1,10 +1,11 @@
+import { RateBar } from './Percent.jsx';
 import { canTimeFixed } from '../lib/timer.js';
-import { STATUS, FIXED_TYPES, itemsOnDate, slotLabel, subjectColor, fixedColor } from '../lib/data.js';
+import { FIXED_TYPES, itemsOnDate, slotLabel, subjectColor, fixedColor } from '../lib/data.js';
 
 // 시간표 위의 "지금 할 일" 카드
 // - 지금 하고 있어야 할 일, 다음 일정
 // - 지금 할 일이 없으면 방금(1시간 안에) 끝났는데 상태를 표시하지 않은 일을 묻는다
-export default function NowCard({ data, today, nowSlot, onStatus, onShow, onPlay }) {
+export default function NowCard({ data, today, nowSlot, onRate, onShow, onPlay }) {
   const items = itemsOnDate(data, today).sort((a, b) => a.start - b.start);
   const tasks = {};
   for (const t of data.tasks) tasks[t.id] = t;
@@ -81,11 +82,7 @@ export default function NowCard({ data, today, nowSlot, onStatus, onShow, onPlay
       </div>
       {focus && (
         <div className="now-status">
-          {Object.entries(STATUS).map(([k, v]) => (
-            <button key={k} className={'now-st st-' + k + (focus.status === k ? ' on' : '')} onClick={() => onStatus(focus.id, k)}>
-              {v.label}
-            </button>
-          ))}
+          <RateBar key={focus.id} data={data} block={data.blocks.find((b) => b.id === focus.id)} onPick={onRate} compact />
         </div>
       )}
     </div>

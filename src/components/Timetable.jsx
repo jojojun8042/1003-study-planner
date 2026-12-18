@@ -1,4 +1,4 @@
-import { needSlots } from '../lib/progress.js';
+import { needSlots, rateColor } from '../lib/progress.js';
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import {
   SLOTS,
@@ -603,7 +603,7 @@ function BlockView({ it, rowH, handle, lookups, onDown, flash, onToggleLock, gap
       onPointerDown={(e) => onDown(e, 'body')}
       title={`${it.title} ${slotLabel(it.start)}~${slotLabel(it.end)}`}
     >
-      {it.status && <span className="blk-stripe" style={{ background: STATUS[it.status].color }} />}
+      {it.status && <span className="blk-stripe" style={{ background: it.progress ? rateColor(it.progress) : STATUS[it.status].color }} />}
       {timing && <span className={'blk-live' + (lookups.timer.state === 'break' ? ' rest' : '')}>{lookups.timer.state === 'break' ? '쉬는 중' : '측정 중'}</span>}
       <div className="blk-in">
         <div className="blk-title">

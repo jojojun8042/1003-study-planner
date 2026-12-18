@@ -1,6 +1,8 @@
+import { RateBar } from './Percent.jsx';
+import { needSlots } from '../lib/progress.js';
 import { useEffect, useState } from 'react';
 import Modal from './Modal.jsx';
-import { STATUS, slotLabel, subjectColor, plannerDate } from '../lib/data.js';
+import { slotLabel, subjectColor, plannerDate } from '../lib/data.js';
 import { timerTotals, timerTarget, studiedOn, clock, shortClock } from '../lib/timer.js';
 import { durationLabel } from '../lib/blocks.js';
 import { notificationsOn, showNotification } from '../lib/push.js';
@@ -339,7 +341,7 @@ export function useLimitAlert(data, toast) {
 }
 
 // 끝내기를 누른 뒤: 요약과 진행 상태 고르기
-export function TimerEndSheet({ data, log, onStatus, onClose }) {
+export function TimerEndSheet({ data, log, onRate, onPlace, onClose }) {
   const block = data.blocks.find((b) => b.id === log.blockId);
   const task = data.tasks.find((x) => x.id === log.taskId);
   return (
@@ -347,9 +349,16 @@ export function TimerEndSheet({ data, log, onStatus, onClose }) {
       title="공부를 끝냈어요"
       onClose={onClose}
       footer={
-        <button className="btn" onClick={onClose}>
-          {block ? '나중에 표시' : '닫기'}
-        </button>
+        <>
+          <button className="btn" onClick={onClose}>
+            {block && !block.status ? '나중에 표시' : '닫기'}
+          </button>
+          {task && block && (block.status === 'partial' || block.status === 'missed') && (
+            <button className="btn primary" onClick={() => onPlace(task.id)}>
+              남은 {durationLabel(needSlots(data, task.id, block.end - block.start))} 시간표에 넣기
+            </button>
+          )}
+        </>
       }
     >
       <p className="muted">
@@ -372,14 +381,7 @@ export function TimerEndSheet({ data, log, onStatus, onClose }) {
       </div>
       {block ? (
         <>
-          <p className="es-q">이 블록은 어떻게 됐나요?</p>
-          <div className="status-row">
-            {Object.entries(STATUS).map(([k, v]) => (
-              <button key={k} className={'status-btn st-' + k + (block.status === k ? ' on' : '')} onClick={() => onStatus(block.id, k)}>
-                {v.label}
-              </button>
-            ))}
-          </div>
+          <RateBar data={data} block={block} onPick={onRate} />
         </>
       ) : null}
     </Modal>
